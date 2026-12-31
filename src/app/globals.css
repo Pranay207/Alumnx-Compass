@@ -2089,7 +2089,8 @@ textarea::placeholder {
     align-items: flex-start;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px),
+  (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
   .rail {
     display: none;
   }
@@ -2379,7 +2380,7 @@ textarea::placeholder {
     padding-inline: 16px;
   }
 }
-@media (max-height: 940px) and (min-width: 761px) {
+@media (max-height: 940px) and (min-width: 761px) and (pointer: fine) {
   .welcome {
     padding-top: 23px;
     padding-bottom: 18px;
@@ -2579,42 +2580,643 @@ textarea::placeholder {
   }
 }
 
-@media (max-width: 760px) {
-  .message-bubble {
-    font-size: 14px;
-    line-height: 1.65;
+.profile-scrim {
+  display: none;
+}
+
+@media (max-width: 760px),
+  (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
   }
-  .composer textarea {
+  .app-shell {
+    position: fixed;
+    inset: 0;
+    height: var(--app-height, 100dvh);
+    min-height: 0;
+  }
+  .sidebar {
+    bottom: auto;
+    width: min(352px, calc(100vw - 48px));
+    height: var(--app-height, 100dvh);
+    padding: calc(16px + env(safe-area-inset-top)) 16px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding: 76px 0 16px;
+    visibility: hidden;
+    transition: transform 0.2s;
+  }
+  .sidebar.mobile-open {
+    visibility: visible;
+  }
+  .sidebar-brand {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0 0 8px;
+    background: #fff;
+    flex-shrink: 0;
+  }
+  .mobile-navigation {
+    margin: 12px 0;
+  }
+  .mobile-navigation a {
+    font-size: 14px;
+    padding: 8px 6px;
+  }
+  .new-chat {
+    min-height: 48px;
+    margin: 8px 0 12px;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  .new-chat > span {
+    display: none;
+  }
+  .search-field {
+    height: 44px;
+    flex-shrink: 0;
+  }
+  .search-field input {
     font-size: 16px;
   }
-  .composer-meta {
-    font-size: 9px;
+  input::placeholder,
+  textarea::placeholder {
+    color: #62756b;
+    opacity: 1;
   }
-  .rating-buttons > button {
-    min-width: 32px;
-    min-height: 32px;
+  .search-field:focus-within,
+  .profile-form input:focus,
+  .profile-form select:focus,
+  .profile-form textarea:focus {
+    outline: 2px solid #6ab99d;
+    outline-offset: 2px;
   }
-  .usage-toggle {
-    font-size: 10px !important;
-  }
-  .source-cards button {
+  .sidebar-section {
     font-size: 11px;
+    margin: 20px 0 10px;
+    flex-shrink: 0;
+  }
+  .sidebar-section > span {
+    font-size: 11px;
+  }
+  .conversation-list {
+    min-height: 110px;
+    overscroll-behavior: contain;
+  }
+  .conversation-description {
+    flex: 1;
+  }
+  .conversation-description strong {
+    font-size: 14px;
+    max-width: 100%;
+  }
+  .conversation-description > span {
+    font-size: 12px;
+    max-width: 100%;
+    color: #62756b;
+  }
+  .sidebar-empty {
+    padding: 24px 12px;
+  }
+  .sidebar-empty p {
+    font-size: 15px;
+  }
+  .sidebar-empty small {
+    font-size: 13px;
+    color: #62756b;
+    max-width: 240px;
+    line-height: 1.7;
+  }
+  .sidebar-guide {
+    margin-top: 12px;
+    padding: 4px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: #fff;
+    flex-shrink: 0;
+  }
+  .sidebar-guide .guide-eyebrow,
+  .sidebar-guide h3,
+  .sidebar-guide p {
+    display: none;
+  }
+  .sidebar-guide a {
+    margin-top: 0;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .sidebar-footer {
+    font-size: 11px;
+    color: #62756b;
+    padding: 12px 0 calc(16px + env(safe-area-inset-bottom));
+    line-height: 1.6;
+    flex-shrink: 0;
+  }
+  .icon-button,
+  .attach-button,
+  .send-button,
+  .rating-buttons > button {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  .workspace-header {
+    height: calc(64px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 12px 0;
+  }
+  .breadcrumb {
+    font-size: 14px;
+  }
+  .connection-pill {
+    min-height: 44px;
+    font-size: 12px;
+    padding: 8px 12px;
+  }
+  .chat-header {
+    height: 72px;
+    padding: 10px 12px;
+    gap: 9px;
+  }
+  .agent-heading {
+    min-width: 0;
   }
   .agent-heading h1 {
     font-size: 14px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .agent-heading h1 > span {
+    font-size: 9px;
   }
   .agent-heading p {
-    font-size: 11px;
+    font-size: 12px;
+    color: #62756b;
   }
-  .profile-heading {
-    font-size: 14px;
+  .welcome {
+    padding: 24px 16px;
+  }
+  .welcome-emblem,
+  .welcome > .eyebrow,
+  .welcome h2 br {
+    display: none;
+  }
+  .welcome h2 {
+    font-size: 32px;
+    letter-spacing: -1px;
+    line-height: 1.2;
+    margin: 0 0 12px;
   }
   .welcome > p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #62756b;
+  }
+  .starter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .starter-card {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 18px;
+    align-items: center;
+    gap: 12px;
+    min-height: 58px;
+    padding: 12px;
+  }
+  .starter-icon {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+  }
+  .starter-card strong {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .starter-card small {
+    display: none;
+  }
+  .starter-arrow {
+    position: static;
+    width: 18px;
+    height: 18px;
+  }
+  .resume-starter {
+    min-height: 56px;
+    padding: 12px;
+  }
+  .resume-starter strong {
+    font-size: 14px;
+    color: #436b4f;
+    line-height: 1.5;
+  }
+  .resume-starter svg {
+    flex-shrink: 0;
+  }
+  .welcome-trust {
+    font-size: 12px;
+    color: #62756b;
+    line-height: 1.5;
+    margin-top: 16px;
+  }
+  .welcome-trust svg {
+    flex-shrink: 0;
+  }
+  .composer-section {
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  .composer {
+    align-items: flex-end;
+    padding: 6px;
+    gap: 4px;
+  }
+  .composer textarea {
+    font-size: 16px;
+    line-height: 1.5;
+    min-height: 44px;
+    max-height: 128px;
+    padding: 10px 0;
+  }
+  .composer-meta {
+    font-size: 11px;
+    color: #62756b;
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .messages {
+    padding: 18px 12px 8px;
+  }
+  .message-content,
+  .user-row .message-content {
+    max-width: calc(100% - 30px);
+  }
+  .message-bubble {
+    font-size: 15px;
+    line-height: 1.6;
+    padding: 12px;
+    overflow-wrap: anywhere;
+  }
+  .markdown h1,
+  .markdown h2,
+  .markdown h3 {
+    font-size: 16px;
+  }
+  .markdown code {
     font-size: 13px;
+  }
+  .date-divider > span,
+  .bubble-time {
+    font-size: 11px;
+    color: #62756b;
+  }
+  .source-cards-label {
+    font-size: 10px;
+    color: #62756b;
+  }
+  .source-cards button {
+    min-height: 44px;
+    font-size: 12px;
+    padding: 8px;
+    color: #4a6c52;
+  }
+  .source-cards button > span {
+    font-size: 11px;
+  }
+  .response-tools {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .rating-buttons {
+    flex-wrap: wrap;
+  }
+  .rating-buttons > button {
+    color: #62756b;
+  }
+  .rating-buttons small {
+    display: inline;
+  }
+  .rating-buttons > span,
+  .rating-buttons small,
+  .thinking-bubble small {
+    font-size: 12px;
+    color: #62756b;
+  }
+  .response-tools-right > button {
+    min-height: 44px;
+    min-width: 44px;
+    color: #4a6c52;
+  }
+  .usage-toggle {
+    font-size: 12px !important;
+  }
+  .attachment-card strong {
+    font-size: 14px;
+  }
+  .attachment-card span {
+    font-size: 11px;
+    color: #62756b;
+  }
+  .profile-context {
+    min-height: 44px;
+    font-size: 13px;
+    padding: 8px;
+    color: #436b4f;
+  }
+  .profile-context small {
+    font-size: 12px;
+    color: #62756b;
+  }
+  .profile-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: #163f344a;
+  }
+  .profile-panel {
+    position: fixed;
+    inset: 0 0 auto auto;
+    z-index: 80;
+    width: 100%;
+    max-width: 480px;
+    height: var(--app-height, 100dvh);
+    overscroll-behavior: contain;
+    scroll-padding: 84px 0 24px;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .profile-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: calc(64px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 16px 0;
+    background: white;
+    font-size: 16px;
+  }
+  .profile-empty {
+    padding: 28px 20px;
+  }
+  .profile-empty p,
+  .profile-how > div,
+  .profile-form label,
+  .profile-details > div,
+  .qualification-text {
+    font-size: 14px;
+    color: #586d63;
+    line-height: 1.6;
+  }
+  .profile-empty > small,
+  .profile-ready,
+  .profile-label,
+  .profile-footnote,
+  .profile-how > .eyebrow {
+    font-size: 12px;
+    color: #62756b;
+  }
+  .profile-details strong {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .profile-details span,
+  .profile-details strong,
+  .skill,
+  .company-name,
+  .job-link,
+  .status-label.ready {
+    color: #4a6c52;
+  }
+  .profile-section-heading h3 {
+    font-size: 18px;
+  }
+  .profile-form input,
+  .profile-form select,
+  .profile-form textarea {
+    min-height: 44px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .profile-form {
+    gap: 18px;
+  }
+  .primary-button {
+    min-height: 48px;
+    font-size: 15px;
+  }
+  .text-link {
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 14px;
+  }
+  .skill {
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+  .job-card {
+    padding: 12px;
+  }
+  .company-avatar {
+    flex-shrink: 0;
+  }
+  .company-name {
+    font-size: 13px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .match-score {
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .job-card h3 {
+    font-size: 16px;
+  }
+  .job-meta,
+  .job-detail,
+  .job-missing {
+    font-size: 13px;
+    color: #586d63;
+    line-height: 1.6;
+  }
+  .job-link {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .usage-panel > strong {
+    font-size: 14px;
+  }
+  .usage-panel p,
+  .usage-panel td small {
+    font-size: 12px;
+    color: #62756b;
+  }
+  .usage-panel table,
+  .conversation-table {
+    font-size: 12px;
+  }
+  .usage-panel th,
+  .usage-panel td,
+  .conversation-table td {
+    padding: 12px;
+  }
+  .table-scroll {
+    overscroll-behavior-x: contain;
+  }
+  .analytics-page {
+    padding: 24px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  .analytics-title {
+    flex-direction: column;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .analytics-title h1 {
+    max-width: none;
+    font-size: 26px;
+  }
+  .analytics-title p {
+    font-size: 14px;
+    color: #62756b;
+  }
+  .analytics-title .eyebrow {
+    font-size: 10px;
+  }
+  .analytics-title select {
+    min-height: 44px;
+    font-size: 16px;
+    align-self: flex-start;
+  }
+  .metric-card {
+    padding: 16px 12px;
+    min-width: 0;
+  }
+  .metric-card > div > span {
+    font-size: 11px;
+    line-height: 1.5;
+    color: #62756b;
+  }
+  .metric-card > strong {
+    overflow-wrap: anywhere;
+  }
+  .metric-card > small,
+  .card-heading p,
+  .empty-chart p,
+  .sentiment-card p,
+  .analytics-footer,
+  .feedback-legend > div,
+  .donut span {
+    font-size: 12px;
+    color: #62756b;
+    line-height: 1.6;
+  }
+  .card-heading h2,
+  .sentiment-card > div > strong {
+    font-size: 16px;
+  }
+  .card-heading {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .subtle-badge,
+  .human-label,
+  .ai-label,
+  .conversation-table th {
+    font-size: 11px;
+  }
+  .sentiment-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .sentiment-stats > span {
+    font-size: 12px;
+    color: #62756b;
+  }
+  .sentiment-stats strong {
+    font-size: 20px;
+  }
+  .conversation-table td small {
+    font-size: 12px;
+  }
+  .table-title {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    max-height: calc(var(--app-height, 100dvh) - 24px);
+    padding: 20px;
+  }
+  .modal-heading h2 {
+    font-size: 20px;
+  }
+  .modal-intro,
+  .connection-row strong,
+  .setup-note p {
+    font-size: 14px;
+  }
+  .connection-row p,
+  .source-label,
+  .source-text {
+    font-size: 13px;
+    color: #586d63;
+  }
+  .connection-row {
+    flex-wrap: wrap;
+  }
+  .status-label {
+    font-size: 11px;
+  }
+  .error-banner {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .error-banner button {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
-@media (max-height: 780px) and (min-width: 761px) {
+@media (max-width: 359px) {
+  .mobile-navigation {
+    gap: 4px;
+  }
+  .mobile-navigation a {
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .agent-heading h1 > span {
+    display: none;
+  }
+  .welcome h2 {
+    font-size: 30px;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 450px),
+  (max-width: 1024px) and (max-height: 450px) and (pointer: coarse) {
+  .workspace-header {
+    height: calc(52px + env(safe-area-inset-top));
+  }
+  .chat-header {
+    height: 60px;
+  }
+  .composer-meta {
+    display: none;
+  }
+  .profile-context {
+    display: none;
+  }
+}
+
+@media (max-height: 780px) and (min-width: 761px) and (pointer: fine) {
   .welcome {
     padding-top: 14px;
     padding-bottom: 14px;

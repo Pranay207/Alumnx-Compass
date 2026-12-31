@@ -3,6 +3,8 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useCallback,
   useRef,
   useState,
   useMemo,
@@ -68,6 +70,7 @@ import type {
 import { sumUsage } from "@/lib/domain";
 import { formatUsd as money } from "@/lib/pricing";
 import { analytics, conversationsInPeriod } from "@/lib/analytics";
+import { useMobileLayout, useMobileOverlay } from "./mobile-layout";
 
 type State = {
   data: Workspace | null;
@@ -75,6 +78,7 @@ type State = {
   activeId: string | null;
   loading: boolean;
   busy: boolean;
+  mobile: boolean;
   error: string;
   setError: (value: string) => void;
   select: (id: string | null) => void;
@@ -119,6 +123,7 @@ async function request<T>(
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const mobile = useMobileLayout();
   const [data, setData] = useState<Workspace | null>(null),
     [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true),
@@ -377,6 +382,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         activeId,
         loading,
         busy,
+        mobile,
         error,
         setError,
         select,
@@ -409,12 +415,18 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 export function AppShell({ children }: { children: ReactNode }) {
-  const { data, activeId, select, setSetup, error, setError, loading, busy } =
+  const { data, activeId, select, setSetup, error, setError, loading, busy, mobile } =
     useWorkspace();
   const pathname = usePathname(),
     router = useRouter();
   const [search, setSearch] = useState(""),
     [mobileMenu, setMobileMenu] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
+  const closeMenu = useCallback(() => setMobileMenu(false), []);
+  useMobileOverlay(mobile && mobileMenu, sidebar, closeMenu);
+  useEffect(() => {
+    if (!mobile) setMobileMenu(false);
+  }, [mobile]);
   const isAnalytics = pathname.startsWith("/analytics");
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -463,7 +475,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
         </div>
       </aside>
-      <aside className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}>
+      <aside
+        id="workspace-sidebar"
+        ref={sidebar}
+        className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}
+        role={mobile ? "dialog" : undefined}
+        aria-label={mobile ? "Navigation" : "Conversations"}
+        aria-modal={mobile && mobileMenu ? true : undefined}
+        inert={mobile && !mobileMenu}
+        tabIndex={mobile ? -1 : undefined}
+      >
         <div className="sidebar-brand">
           <Brand />
           <button
@@ -586,13 +607,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClick={() => setMobileMenu(false)}
         />
       )}
-      <main className="main-workspace">
+      <main className="main-workspace" inert={mobile && mobileMenu}>
         <header className="workspace-header">
           <div className="breadcrumb">
             <button
               className="icon-button mobile-only"
               onClick={() => setMobileMenu(true)}
               aria-label="Open conversations"
+              aria-controls="workspace-sidebar"
+              aria-expanded={mobileMenu}
+              aria-haspopup="dialog"
             >
               <Menu size={21} />
             </button>
@@ -753,18 +777,39 @@ const starters = [
   },
 ];
 export function ChatView() {
-  const { active, data, busy, loading, send, upload } = useWorkspace();
+  const { active, data, busy, loading, send, upload, mobile } = useWorkspace();
   const [draft, setDraft] = useState(""),
     [profileOpen, setProfileOpen] = useState(false),
     [source, setSource] = useState<Source | null>(null);
   const file = useRef<HTMLInputElement>(null),
+    input = useRef<HTMLTextAreaElement>(null),
     bottom = useRef<HTMLDivElement>(null);
+  const closeProfile = useCallback(() => setProfileOpen(false), []);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    function resize() {
+      field!.style.height = "auto";
+      field!.style.height = `${Math.min(field!.scrollHeight, 128)}px`;
+    }
+    resize();
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth !== width) {
+        width = field.clientWidth;
+        resize();
+      }
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [draft, mobile]);
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [active?.messages.length, busy]);
+  const profileAttachmentId = active?.profileAttachmentId;
   useEffect(() => {
-    if (active?.profile) setProfileOpen(true);
-  }, [active?.profile]);
+    setProfileOpen(Boolean(profileAttachmentId));
+  }, [active?.id, profileAttachmentId]);
   const totals = sumUsage(active?.messages.flatMap((m) => m.usage ?? []) ?? []);
   const hasMessages = Boolean(active?.messages.length);
   async function submit(value = draft) {
@@ -774,7 +819,7 @@ export function ChatView() {
   }
   return (
     <div className="chat-layout">
-      <section className="chat-panel">
+      <section className="chat-panel" inert={mobile && profileOpen}>
         <div className="chat-header">
           <div className="agent-avatar">
             <Compass size={24} />
@@ -796,6 +841,8 @@ export function ChatView() {
               className={`icon-button ${profileOpen ? "is-active" : ""}`}
               onClick={() => setProfileOpen(!profileOpen)}
               aria-label="Toggle career profile"
+              aria-controls="career-profile"
+              aria-expanded={profileOpen}
             >
               <Settings2 size={19} />
             </button>
@@ -819,12 +866,12 @@ export function ChatView() {
               <h2>
                 A clearer path
                 <br />
+                {" "}
                 into <span>AI.</span>
               </h2>
               <p>
-                Explore programs, make your next career move,
-                <br className="desktop-break" /> or find a job that fits. Let’s
-                figure it out together.
+                Explore Alumnx programs, review your resume, and find jobs that
+                fit.
               </p>
               <div className="starter-grid">
                 {starters.map(({ icon: Icon, ...item }) => (
@@ -931,14 +978,25 @@ export function ChatView() {
               <Paperclip size={21} />
             </button>
             <textarea
+              ref={input}
               aria-label="Message Compass"
+              enterKeyHint={mobile ? "enter" : "send"}
               rows={1}
-              placeholder="Ask about programs, careers or your next opportunity…"
+              placeholder={
+                mobile
+                  ? "Ask Compass…"
+                  : "Ask about programs, careers or your next opportunity…"
+              }
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               maxLength={6000}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing &&
+                  !mobile
+                ) {
                   e.preventDefault();
                   void submit();
                 }
@@ -956,17 +1014,6 @@ export function ChatView() {
               )}
             </button>
           </form>
-          <input
-            type="file"
-            ref={file}
-            accept=".pdf,.docx"
-            hidden
-            onChange={(e) => {
-              const selected = e.target.files?.[0];
-              if (selected) void upload(selected);
-              e.target.value = "";
-            }}
-          />
           <div className="composer-meta">
             <span>
               <ShieldCheck size={12} /> Private workspace · PDF & DOCX up to 5
@@ -985,11 +1032,26 @@ export function ChatView() {
           </div>
         </div>
       </section>
+      <input
+        type="file"
+        ref={file}
+        accept=".pdf,.docx"
+        hidden
+        onChange={(e) => {
+          const selected = e.target.files?.[0];
+          if (selected) void upload(selected);
+          e.target.value = "";
+        }}
+      />
       {profileOpen && (
-        <ProfilePanel
-          close={() => setProfileOpen(false)}
-          onUpload={() => file.current?.click()}
-        />
+        <>
+          <button
+            className="profile-scrim"
+            aria-label="Close career profile"
+            onClick={closeProfile}
+          />
+          <ProfilePanel close={closeProfile} onUpload={() => file.current?.click()} />
+        </>
       )}
       {source && (
         <Modal title={source.title} close={() => setSource(null)}>
@@ -1297,7 +1359,9 @@ function ProfilePanel({
   close: () => void;
   onUpload: () => void;
 }) {
-  const { active, saveProfile, send, busy, setError } = useWorkspace();
+  const { active, saveProfile, send, busy, setError, mobile } = useWorkspace();
+  const panel = useRef<HTMLElement>(null);
+  useMobileOverlay(mobile, panel, close);
   const [editing, setEditing] = useState(false),
     [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(
@@ -1308,7 +1372,15 @@ function ProfilePanel({
     setEditing(false);
   }, [active?.profile]);
   return (
-    <aside className="profile-panel">
+    <aside
+      id="career-profile"
+      ref={panel}
+      className="profile-panel"
+      role={mobile ? "dialog" : undefined}
+      aria-label="Career profile"
+      aria-modal={mobile ? true : undefined}
+      tabIndex={mobile ? -1 : undefined}
+    >
       <div className="profile-heading">
         <span>Your career compass</span>
         <button
@@ -1516,11 +1588,12 @@ function ProfilePanel({
               <button
                 className="primary-button full-width"
                 disabled={busy}
-                onClick={() =>
+                onClick={() => {
+                  if (mobile) close();
                   void send(
                     `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
-                  )
-                }
+                  );
+                }}
               >
                 <Search size={16} /> Find matching jobs
               </button>

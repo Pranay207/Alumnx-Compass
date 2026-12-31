@@ -15,6 +15,7 @@ The public app creates a private guest workspace. Evaluators can use it without 
 - Ranks resume results using known skills, experience, role and preferences, and explains matched skills, gaps and missing information.
 - Separates Human Provided feedback from AI Evaluated sentiment. Satisfaction uses human ratings only.
 - Shows query and conversation usage by stage, model, input/output tokens, and estimated cost. Missing usage remains unavailable, while known counts and costs stay visible as subtotals.
+- Adapts navigation, chat and profile editing to phone screens, with larger touch targets, keyboard-aware sizing and multiline message entry. On phones, tap the send arrow to submit a message.
 
 ## Technology
 
@@ -148,7 +149,7 @@ pnpm build
 node scripts/check-release.mjs
 ```
 
-Browser regressions run on a separate credential-free server at port 3001 and use Microsoft Edge. Install Edge before running `pnpm test:e2e`. The tests cover source previews, persistence, feedback, mobile layout, duplicate-request protection, session isolation, resume correction and deletion, concurrent edits, response ordering and partial usage displays. They do not make paid model calls.
+Browser regressions run on a separate credential-free server at port 3001 and use Microsoft Edge. Install Edge before running `pnpm test:e2e`. The tests cover source previews, persistence, feedback, mobile navigation and focus, typing in a reduced-height viewport, duplicate-request protection, session isolation, resume correction and deletion, concurrent edits, response ordering and partial usage displays. They do not make paid model calls.
 
 With the configured app running on port 3000:
 
