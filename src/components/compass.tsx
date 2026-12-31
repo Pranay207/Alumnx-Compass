@@ -1924,13 +1924,13 @@ export function AnalyticsView() {
                     dataKey="name"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 11, fill: "#7b8983" }}
+                    tick={{ fontSize: 11, fill: "#586d63" }}
                   />
                   <YAxis
                     allowDecimals={false}
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 11, fill: "#7b8983" }}
+                    tick={{ fontSize: 11, fill: "#586d63" }}
                   />
                   <Tooltip cursor={{ fill: "#edf5f0" }} />
                   <Bar dataKey="value" fill="#218b73" radius={[5, 5, 0, 0]} />

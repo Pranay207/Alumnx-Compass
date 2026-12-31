@@ -1818,30 +1818,30 @@ textarea::placeholder {
   line-height: 1.7;
 }
 .subtle-badge {
-  font-size: 8px;
+  font-size: 11px;
   border: 1px solid #e6ecdd;
   background: #fafbf7;
   border-radius: 4px;
   padding: 3px 6px;
-  color: #9aaa88;
+  color: var(--muted);
   white-space: nowrap;
 }
 .chart-container {
   padding: 16px 18px 10px;
 }
 .human-label {
-  font-size: 8px;
+  font-size: 11px;
   border-radius: 4px;
   padding: 4px 6px;
-  color: #7d9b68;
+  color: #436b4f;
   background: #eff6e6;
   white-space: nowrap;
 }
 .ai-label {
-  font-size: 8px;
+  font-size: 11px;
   border-radius: 4px;
   padding: 3px 6px;
-  color: #97977a;
+  color: var(--muted);
   background: #f4f2e8;
   margin-left: 7px;
   font-weight: 400;
@@ -1904,8 +1904,8 @@ textarea::placeholder {
   font-weight: 500;
 }
 .donut span {
-  font-size: 9px;
-  color: #a2b091;
+  font-size: 12px;
+  color: var(--muted);
   margin-top: 4px;
 }
 .feedback-legend {
@@ -1918,8 +1918,8 @@ textarea::placeholder {
   display: flex;
   gap: 7px;
   align-items: center;
-  font-size: 9px;
-  color: #9cad89;
+  font-size: 12px;
+  color: var(--muted);
 }
 .feedback-legend > div > span:first-child {
   width: 7px;
@@ -1929,7 +1929,7 @@ textarea::placeholder {
 .feedback-legend strong {
   margin-left: auto;
   font-weight: 550;
-  color: #738e5a;
+  color: var(--ink);
 }
 .sentiment-card {
   display: flex;
@@ -1972,14 +1972,14 @@ textarea::placeholder {
 .sentiment-stats > span {
   display: flex;
   flex-direction: column;
-  font-size: 8px;
-  color: #9eb18a;
+  font-size: 12px;
+  color: var(--muted);
   gap: 4px;
 }
 .sentiment-stats strong {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 500;
-  color: #829c69;
+  color: var(--ink);
 }
 .conversation-table-card .card-heading {
   padding-bottom: 18px;
@@ -1996,14 +1996,14 @@ textarea::placeholder {
   letter-spacing: 0.4px;
   background: #f9fbf5;
   font-weight: 500;
-  color: #9cad8a;
+  color: var(--muted);
   padding: 11px 18px;
   border-block: 1px solid #e8eedf;
 }
 .conversation-table td {
   padding: 14px 18px;
   border-bottom: 1px solid #eef2e7;
-  color: #91a57a;
+  color: var(--muted);
 }
 .conversation-table td:first-child {
   max-width: 270px;
@@ -2021,18 +2021,18 @@ textarea::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #6c8756;
+  color: var(--green);
   padding: 0;
 }
 .conversation-table td small {
   display: block;
   font-size: 8px;
-  color: #a8b895;
+  color: var(--muted);
   margin-top: 4px;
 }
 .muted-text {
-  color: #b0bca0;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .table-empty {
   padding: 40px;
@@ -2749,6 +2749,11 @@ textarea::placeholder {
   }
   .conversation-table th {
     font-size: 12px;
+  }
+  .human-label,
+  .ai-label,
+  .subtle-badge {
+    font-size: 11px;
   }
   .table-title {
     font-size: 14px;
