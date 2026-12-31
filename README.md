@@ -15,6 +15,8 @@ The public app creates a private guest workspace. Evaluators can use it without 
 - Ranks resume results using known skills, experience, role and preferences, and explains matched skills, gaps and missing information.
 - Separates Human Provided feedback from AI Evaluated sentiment. Satisfaction uses human ratings only.
 - Shows query and conversation usage by stage, model, input/output tokens, and estimated cost. Missing usage remains unavailable, while known counts and costs stay visible as subtotals.
+- Handles greetings without a model call. If an AI answer fails, it shows a brief retry message with relevant source passages available to read.
+- Lets users delete individual conversations and removes resumes that are no longer referenced by another chat.
 - Adapts navigation, chat and profile editing to phone screens, with larger touch targets, keyboard-aware sizing and multiline message entry. On phones, tap the send arrow to submit a message.
 
 ## Technology
@@ -115,7 +117,7 @@ The system instructions are in `src/lib/server/agent.ts` and `src/lib/server/res
 | Document and query embeddings                    | `gemini-embedding-001`                  |
 | Routing, job filtering/ranking and analytics     | Deterministic TypeScript; no model call |
 
-If memory summarisation fails, explicit user statements remain available as labelled transcript memory. If resume analysis fails, a labelled conservative text extraction offers only explicit facts for correction. A timed-out answer can show a clearly labelled source excerpt. Failed model calls retain their usage record; no hidden model retries or provider substitutions occur.
+If memory summarisation fails, explicit user statements remain available as labelled transcript memory. If resume analysis fails, a labelled conservative text extraction offers only explicit facts for correction. A timed-out answer shows a brief retry message with any relevant source passages available to open. Failed model calls retain their usage record; no hidden model retries or provider substitutions occur.
 
 ## Job matching
 

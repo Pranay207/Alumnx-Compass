@@ -81,8 +81,9 @@ export function previewAnswer(
       return (windows.length ? windows : item.text.split(/\n\s*\n/))
         .filter((p) => p.trim())
         .map((p) => {
+          const paragraphWords = new Set(words(p));
           let score = terms.reduce(
-            (total, term) => total + (p.toLowerCase().includes(term) ? 1 : 0),
+            (total, term) => total + (paragraphWords.has(term) ? 1 : 0),
             0,
           );
           if (
@@ -103,7 +104,11 @@ export function previewAnswer(
         });
     })
     .sort((a, b) => b.score - a.score);
-  const passages = ranked.slice(0, scheduleQuery ? 1 : 2);
+  const passages = ranked.filter(item => item.score > 0).slice(0, scheduleQuery ? 1 : 2);
+  if (!passages.length) return {
+    text: "I couldn’t find a relevant source passage for that question. Try asking about Alumnx programs, fees, schedules, careers or jobs.",
+    sources: [],
+  };
   const evidence = [
     ...new Map(passages.map((item) => [item.source.id, item.source])).values(),
   ];

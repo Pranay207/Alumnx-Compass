@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useMemo,
+  useId,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -30,6 +31,7 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  ChevronRight,
   X,
   Loader2,
   FileText,
@@ -71,6 +73,8 @@ import { sumUsage } from "@/lib/domain";
 import { formatUsd as money } from "@/lib/pricing";
 import { analytics, conversationsInPeriod } from "@/lib/analytics";
 import { useMobileLayout, useMobileOverlay } from "./mobile-layout";
+import { SourcePassage } from "./source-passage";
+import { sourceDocument, sourceTitle } from "@/lib/source-preview";
 
 type State = {
   data: Workspace | null;
@@ -90,6 +94,7 @@ type State = {
   feedback: (id: string, rating: Rating) => Promise<void>;
   saveProfile: (profile: Profile) => Promise<void>;
   removeAttachment: (id: string) => Promise<void>;
+  removeConversation: (id: string) => Promise<void>;
   setup: boolean;
   setSetup: (value: boolean) => void;
 };
@@ -379,6 +384,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
     setData(refreshed);
   }
+  async function removeConversation(id: string) {
+    if (busy) throw new Error("Wait for the current reply to finish.");
+    await request("/api/conversations/" + encodeURIComponent(id), undefined, "DELETE");
+    const refreshed = await request<Workspace>("/api/workspace", undefined, "GET");
+    setData(refreshed);
+    if (activeId === id) {
+      select(null);
+      setProfileOpen(false);
+      localStorage.removeItem("compass-pending");
+    }
+  }
   return (
     <Context.Provider
       value={{
@@ -399,6 +415,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         feedback,
         saveProfile,
         removeAttachment,
+        removeConversation,
         setup,
         setSetup,
       }}
@@ -432,11 +449,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     mobile,
     profileOpen,
     setProfileOpen,
+    removeConversation,
   } = useWorkspace();
   const pathname = usePathname(),
     router = useRouter();
   const [search, setSearch] = useState(""),
     [mobileMenu, setMobileMenu] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null),
+    [deleting, setDeleting] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMobileMenu(false), []);
   useMobileOverlay(mobile && mobileMenu, sidebar, closeMenu);
@@ -560,9 +580,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           ) : history.length ? (
             history.map((c) => (
+              <div key={c.id} className={`conversation-row ${activeId === c.id && !isAnalytics ? "selected" : ""}`}>
               <button
                 disabled={busy}
-                key={c.id}
                 className={`conversation-item ${activeId === c.id && !isAnalytics ? "selected" : ""}`}
                 onClick={() => {
                   select(c.id);
@@ -587,6 +607,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 </span>
               </button>
+              <button
+                className="icon-button conversation-delete"
+                disabled={busy || deleting}
+                aria-label={`Delete conversation: ${c.title}`}
+                title="Delete conversation"
+                onClick={() => {
+                  setDeleteTarget(c);
+                  setMobileMenu(false);
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+              </div>
             ))
           ) : (
             <div className="sidebar-empty">
@@ -694,6 +727,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <SetupDialog />
+      {deleteTarget && (
+        <Modal title="Delete this conversation?" close={() => { if (!deleting) setDeleteTarget(null); }}>
+          <p className="delete-conversation-title">{deleteTarget.title}</p>
+          <p className="modal-intro">This permanently removes this chat and its saved messages. Resumes used only in this chat will also be deleted.</p>
+          <div className="dialog-actions">
+            <button className="secondary-button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+            <button className="primary-button danger-button" disabled={deleting} onClick={async () => {
+              setDeleting(true);
+              try {
+                await removeConversation(deleteTarget.id);
+                setDeleteTarget(null);
+              } catch (error) {
+                setError((error as Error).message);
+                setDeleteTarget(null);
+              } finally {
+                setDeleting(false);
+              }
+            }}>{deleting ? "Deleting…" : "Delete conversation"}</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -756,12 +810,15 @@ function Modal({
   title,
   close,
   children,
+  className = "",
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = dialog.current;
     d?.showModal();
@@ -771,7 +828,8 @@ function Modal({
   }, []);
   return (
     <dialog
-      className="modal"
+      className={`modal ${className}`.trim()}
+      aria-labelledby={titleId}
       ref={dialog}
       onCancel={(e) => {
         e.preventDefault();
@@ -782,7 +840,7 @@ function Modal({
       }}
     >
       <div className="modal-heading">
-        <h2>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button
           className="icon-button"
           onClick={close}
@@ -1071,19 +1129,23 @@ export function ChatView() {
         </>
       )}
       {source && (
-        <Modal title={source.title} close={() => setSource(null)}>
-          <div className="source-label">
-            <BookOpen size={14} /> {source.id} · Official Alumnx knowledge base
+        <Modal title={sourceTitle(source.title)} className="source-modal" close={() => setSource(null)}>
+          <div className="source-meta">
+            <span><BookOpen size={15} /> {sourceDocument(source.url).name}</span>
+            <p>This passage is cited in the answer.</p>
           </div>
-          <pre className="source-text">{source.text}</pre>
-          <a
-            className="primary-button full-width"
-            href={source.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open original document <ExternalLink size={15} />
-          </a>
+          <SourcePassage source={source} />
+          <footer className="source-footer">
+            <a
+              className="primary-button full-width"
+              href={source.url}
+              target="_blank"
+              rel="noreferrer"
+              title={`Opens ${sourceDocument(source.url).name} in a new tab`}
+            >
+              {sourceDocument(source.url).action} <ExternalLink size={15} />
+            </a>
+          </footer>
         </Modal>
       )}
     </div>
@@ -1149,10 +1211,15 @@ function MessageBubble({
                 <BookOpen size={12} /> FROM THE KNOWLEDGE BASE
               </span>
               {message.sources.map((source, i) => (
-                <button key={source.id} onClick={() => onSource(source)}>
+                <button
+                  key={source.id}
+                  onClick={() => onSource(source)}
+                  aria-haspopup="dialog"
+                  title="Read the supporting passage"
+                >
                   <span>{i + 1}</span>
                   {source.title.replace(/^\d+(\.\d+)?\.?\s*/, "")}
-                  <ArrowUpRight size={13} />
+                  <ChevronRight size={14} />
                 </button>
               ))}
             </div>
@@ -1282,6 +1349,8 @@ function MessageBubble({
                     : "Knowledge preview"
                   : totals.hasKnownUsage
                     ? usageTokens(totals, true)
+                    : message.usage?.length === 0
+                      ? "No model call"
                     : "Usage details"}
                 <ChevronDown size={12} />
               </button>

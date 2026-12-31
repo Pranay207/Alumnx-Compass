@@ -16,6 +16,11 @@ const classes: Source = {
   url: "https://example.test/classes",
   text: "Live classes run from 9 PM to 10 PM IST, Monday to Friday.\n\nThe Standard fee is listed in the program guide.",
 };
+it.each(["hi", "hello", "zxqvbnm"])("does not pull unrelated passages for %s", query => {
+  const result = previewAnswer(query, [event, classes, { ...event, text: "Hiring teams value shipped projects." }], true);
+  expect(result.sources).toEqual([]);
+  expect(result.text).toContain("couldn’t find a relevant source passage");
+});
 it("selects schedule evidence across the retrieved set rather than blindly quoting the first hit", () => {
   const result = previewAnswer(
     "I finish work in the evening. When can I join the weekday teaching sessions?",

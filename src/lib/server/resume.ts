@@ -78,12 +78,13 @@ async function getAttachment(owner: Session, id: string): Promise<Attachment> {
     throw new AppError("Invalid resume reference.");
   let file: Attachment;
   if (owner.db) {
-    const { data } = await owner.db
+    const { data, error: lookupError } = await owner.db
       .from("compass_attachments")
       .select("data")
       .eq("id", id)
       .eq("user_id", owner.userId)
       .maybeSingle();
+    if (lookupError) throw new AppError("Could not load the uploaded file. Please retry.", 503);
     if (!data) throw new AppError("Resume not found.", 404);
     file = data.data as Attachment;
   } else {
@@ -131,12 +132,13 @@ export async function deleteAttachment(owner: Session, id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id))
     throw new AppError("Invalid resume reference.");
   if (owner.db) {
-    const { data } = await owner.db
+    const { data, error: lookupError } = await owner.db
       .from("compass_attachments")
       .select("data")
       .eq("id", id)
       .eq("user_id", owner.userId)
       .maybeSingle();
+    if (lookupError) throw new AppError("Could not check the uploaded file. Please retry.", 503);
     if (!data) return;
     const { error } = await owner.db.storage
       .from("resumes")

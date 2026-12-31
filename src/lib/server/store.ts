@@ -224,6 +224,35 @@ export async function saveConversation(owner: Session, value: Conversation) {
   if (error)
     throw new AppError("Could not save the conversation. Please retry.", 503);
 }
+export async function assertConversationIdle(owner: Session, id: string) {
+  const now = new Date().toISOString();
+  if (!owner.db) {
+    if ((await localRead(owner)).runs.some(run => run.conversationId === id && run.status === "running" && run.expiresAt > now)) {
+      throw new AppError("Wait for the current reply to finish before deleting this conversation.", 409);
+    }
+    return;
+  }
+  const { data, error } = await owner.db.from("compass_runs").select("id")
+    .eq("user_id", owner.userId).eq("conversation_id", id).eq("status", "running").gt("expires_at", now);
+  if (error) throw new AppError("Could not check the conversation. Please retry.", 503);
+  if (data.length) throw new AppError("Wait for the current reply to finish before deleting this conversation.", 409);
+}
+
+export async function deleteConversationRecord(owner: Session, id: string) {
+  if (!owner.db) return localUpdate(owner, state => {
+    if (state.runs.some(run => run.conversationId === id && run.status === "running" && run.expiresAt > new Date().toISOString())) {
+      throw new AppError("Wait for the current reply to finish before deleting this conversation.", 409);
+    }
+    if (!state.conversations.some(value => value.id === id)) throw new AppError("Conversation not found.", 404);
+    state.conversations = state.conversations.filter(value => value.id !== id);
+    state.runs = state.runs.filter(run => run.conversationId !== id);
+  });
+  await assertConversationIdle(owner, id);
+  const { data, error } = await owner.db.from("compass_conversations").delete()
+    .eq("id", id).eq("user_id", owner.userId).select("id");
+  if (error) throw new AppError("Could not delete the conversation. Please retry.", 503);
+  if (!data.length) throw new AppError("Conversation not found.", 404);
+}
 export async function getRun(
   owner: Session,
   id: string,

@@ -10,6 +10,7 @@ import {
   retrieve,
 } from "../domain";
 import { previewAnswer } from "../preview";
+import { smallTalkReply } from "../conversation";
 import { recallMemory, transcriptMemory } from "../memory";
 import { aiConfigured } from "./config";
 import { knowledge } from "./knowledge";
@@ -52,6 +53,16 @@ export async function reply(
     category: classify(query),
     usage,
   };
+  const smallTalk = smallTalkReply(query);
+  if (smallTalk) {
+    message.text = smallTalk;
+    message.category = "Other";
+    message.sentiment = {
+      value: "Unknown",
+      reason: "This short exchange does not provide enough evidence to evaluate sentiment.",
+    };
+    return message;
+  }
   try {
     if (isJobRequest(query)) {
       if (!value.profile && !jobKeyword(query)) {
@@ -191,17 +202,16 @@ export async function reply(
             const preview = previewAnswer(query, context, true);
             message.text =
               (error.status === 504
-                ? "The AI response did not finish in time. "
-                : "The AI response is unavailable at the moment. ") +
-              "Here is what I can find directly in the supplied knowledge base:\n\n" +
-              preview.text;
+                ? "The AI response did not finish in time. Please try again."
+                : "The AI response is unavailable at the moment. Please try again shortly.") +
+              (preview.sources.length ? "\n\nYou can read the supporting passages below." : "");
             message.sources = preview.sources;
             message.preview = true;
           }
         }
       }
     }
-    if (aiConfigured()) {
+    if (aiConfigured() && !message.preview) {
       try {
         message.sentiment = sentimentSchema.parse(
           await generate(
@@ -226,7 +236,9 @@ export async function reply(
     } else
       message.sentiment = {
         value: "Unknown",
-        reason: "AI sentiment is not connected.",
+        reason: message.preview
+          ? "Sentiment was not evaluated for a source preview."
+          : "AI sentiment is not connected.",
       };
   } catch (error) {
     message.error = true;

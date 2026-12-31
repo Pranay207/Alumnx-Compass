@@ -265,6 +265,72 @@ textarea::placeholder {
   text-align: left;
   margin-bottom: 5px;
 }
+.conversation-row {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  margin-bottom: 5px;
+}
+.conversation-row:hover {
+  background: #f7f9f6;
+}
+.conversation-row.selected {
+  background: #edf5f0;
+}
+.conversation-row > .conversation-item {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.conversation-delete {
+  margin-right: 4px;
+  opacity: 0;
+}
+.conversation-row:hover .conversation-delete,
+.conversation-row:focus-within .conversation-delete {
+  opacity: 1;
+}
+.conversation-delete:hover {
+  color: #a33838;
+  background: #fff1f0;
+}
+.delete-conversation-title {
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+.dialog-actions > button {
+  min-height: 44px;
+  font-size: 14px;
+}
+.secondary-button {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: var(--ink);
+}
+.delete-conversation-title + .modal-intro {
+  font-size: 14px;
+}
+.primary-button.danger-button {
+  background: #a33838;
+}
+.primary-button.danger-button:hover {
+  background: #842929;
+}
+@media (hover: none) {
+  .conversation-delete {
+    opacity: 1;
+  }
+}
 .conversation-item:hover {
   background: #f7f9f6;
 }
@@ -1444,28 +1510,108 @@ textarea::placeholder {
   border-radius: 3px;
   color: #83996a;
 }
-.source-label {
+.modal.source-modal {
+  width: min(840px, calc(100vw - 32px));
+  max-height: min(800px, calc(var(--app-height, 100dvh) - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+.source-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.source-modal .modal-heading {
+  align-items: flex-start;
+  padding: 20px 28px 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+.source-modal .modal-heading h2 {
+  font-size: 22px;
+  padding-top: 5px;
+}
+.source-modal .icon-button {
+  width: 44px;
+  height: 44px;
+}
+.source-meta {
+  padding: 0 28px 18px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #62756b;
+}
+.source-meta > span {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 9px;
-  color: #92a37d;
-  margin-bottom: 15px;
+  gap: 7px;
+  color: var(--green);
 }
-.source-text {
-  font:
-    11px/1.9 "Segoe UI",
-    sans-serif;
-  white-space: pre-wrap;
+.source-meta > p {
+  margin-top: 5px;
+}
+.source-meta svg {
+  flex-shrink: 0;
+}
+.source-content {
+  min-height: 0;
+  padding: 22px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #344e3b;
   overflow-wrap: anywhere;
-  background: #f7faf2;
-  padding: 17px;
-  border: 1px solid #e6eddb;
-  border-radius: 8px;
-  color: #758765;
-  max-height: 420px;
-  overflow: auto;
-  margin: 0 0 20px;
+}
+.source-content:focus-visible {
+  outline: 2px solid #6ab99d;
+  outline-offset: -3px;
+}
+.source-content p + p {
+  margin-top: 12px;
+}
+.source-content ul {
+  padding-left: 22px;
+  margin: 14px 0;
+  list-style: disc;
+}
+.source-content li + li {
+  margin-top: 8px;
+}
+.source-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 18px 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.source-table th,
+.source-table td {
+  padding: 14px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.source-table th {
+  font-weight: 600;
+  background: #edf5f0;
+}
+.source-table td:first-child {
+  font-weight: 600;
+}
+.source-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  padding: 18px 28px;
+}
+.source-footer .primary-button {
+  min-height: 48px;
+  font-size: 14px;
 }
 .usage-panel {
   background: #fff;
@@ -3093,9 +3239,7 @@ textarea::placeholder {
   .setup-note p {
     font-size: 14px;
   }
-  .connection-row p,
-  .source-label,
-  .source-text {
+  .connection-row p {
     font-size: 13px;
     color: #586d63;
   }
@@ -3104,6 +3248,62 @@ textarea::placeholder {
   }
   .status-label {
     font-size: 11px;
+  }
+  .source-modal .modal-heading {
+    padding: 16px 16px 0;
+  }
+  .source-modal .modal-heading h2 {
+    font-size: 20px;
+  }
+  .source-meta {
+    padding: 0 16px 14px;
+    font-size: 12px;
+  }
+  .source-content {
+    padding: 18px 16px;
+    font-size: 15px;
+  }
+  .source-footer {
+    padding: 14px 16px;
+  }
+  .source-table {
+    display: block;
+    margin: 16px 0;
+    font-size: 15px;
+  }
+  .source-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .source-table tbody {
+    display: grid;
+    gap: 12px;
+  }
+  .source-table tbody tr {
+    display: block;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #fbfdf9;
+  }
+  .source-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .source-table td + td {
+    margin-top: 12px;
+  }
+  .source-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #62756b;
   }
   .error-banner {
     font-size: 13px;

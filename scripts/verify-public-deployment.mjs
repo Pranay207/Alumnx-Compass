@@ -121,6 +121,10 @@ try {
     /20,060/.test(await page.locator(".assistant-bubble").innerText()),
     "mobile_chat_can_send_and_receive_live_answers",
   );
+  const answeredWorkspace = await (await context.request.get(origin + "/api/workspace")).json();
+  const generatedAnswer = answeredWorkspace.conversations.flatMap(conversation => conversation.messages)
+    .find(message => message.role === "assistant" && !message.preview && message.usage?.some(row => row.stage === "Answer generation" && row.status === "success"));
+  check(Boolean(generatedAnswer), "live_answer_is_model_generated_with_recorded_usage");
   check(
     (await page
       .getByRole("textbox", { name: "Message Compass" })
@@ -140,7 +144,7 @@ try {
     "mobile_history_survives_public_page_reload",
   );
   await page.locator(".source-cards button").first().click();
-  const source = page.getByRole("link", { name: "Open original document" });
+  const source = page.getByRole("link", { name: "Open program guide", exact: true });
   const metadata = JSON.parse(
     await readFile("data/knowledge-source.json", "utf8"),
   );

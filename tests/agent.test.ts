@@ -89,9 +89,28 @@ it("keeps canonical evidence available when generation times out and preserves f
   const answer = await reply(conversation(), "What is the program fee?");
   expect(answer.preview).toBe(true);
   expect(answer.text).toContain("did not finish in time");
-  expect(answer.text).toContain("₹20,060");
+  expect(answer.text.length).toBeLessThan(250);
+  expect(answer.sources?.[0].text).toContain("₹20,060");
   expect(answer.sources?.[0].id).toBe("fees");
   expect(answer.usage?.[0]).toMatchObject({ status: "error", cost: null });
+  expect(vi.mocked(generate).mock.calls.map(call => call[0])).toEqual(["Answer generation"]);
+});
+
+it.each(["hi", "Hello!", "hii 👋", "hey Compass", "good evening"])("answers the greeting %s without a model, retrieval, or unrelated sources", async query => {
+  const answer = await reply(conversation(), query);
+  expect(answer.text).toContain("Hi! I’m Alumnx Compass.");
+  expect(answer.sources).toBeUndefined();
+  expect(answer.usage).toEqual([]);
+  expect(answer.sentiment?.value).toBe("Unknown");
+  expect(generate).not.toHaveBeenCalled();
+  expect(knowledge).not.toHaveBeenCalled();
+  expect(retrieveKnowledge).not.toHaveBeenCalled();
+});
+
+it("answers the actual question when a greeting precedes a program question", async () => {
+  const answer = await reply(conversation(), "Hi, what are the program fees?");
+  expect(answer.text).toContain("₹20,060");
+  expect(generate).toHaveBeenCalled();
 });
 it("persists explicit memory even if summarisation fails, then recalls it without a second answer call", async () => {
   const value = conversation();
@@ -134,5 +153,6 @@ it("labels a source fallback during a provider outage without accepting an inval
   expect(answer.error).not.toBe(true);
   expect(answer.preview).toBe(true);
   expect(answer.text).toContain("unavailable at the moment");
-  expect(answer.text).toContain("₹20,060");
+  expect(answer.sources?.[0].text).toContain("₹20,060");
+  expect(answer.text.length).toBeLessThan(250);
 });
