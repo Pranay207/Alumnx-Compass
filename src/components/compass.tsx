@@ -458,12 +458,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
         <div className="rail-bottom">
-          <button
-            onClick={() => setSetup(true)}
-            aria-label="Connection settings"
-          >
-            <Settings2 size={21} />
-          </button>
           <span className="user-avatar" title="Your private workspace">
             Y
           </span>
@@ -595,7 +589,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span
                 className={`tiny-dot ${data?.status.ai ? "" : "muted-dot"}`}
               />
-              {data?.status.ai ? "AI connected" : "Knowledge preview"}
+              {data?.status.ai ? "AI enabled" : "Knowledge preview"}
               <ChevronDown size={13} />
             </button>
             <span className="header-divider" />

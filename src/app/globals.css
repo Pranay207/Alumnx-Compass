@@ -132,8 +132,7 @@ p {
   gap: 14px;
   margin-top: 53px;
 }
-.rail-nav a,
-.rail-bottom > button {
+.rail-nav a {
   width: 42px;
   height: 42px;
   border-radius: 11px;
@@ -141,8 +140,7 @@ p {
   place-items: center;
   transition: 0.2s;
 }
-.rail-nav a:hover,
-.rail-bottom > button:hover {
+.rail-nav a:hover {
   background: #ffffff15;
 }
 .rail-nav a.active {
