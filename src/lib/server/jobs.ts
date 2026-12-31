@@ -306,7 +306,9 @@ export async function searchJobs(
       await enrichJobs(jobs),
       preferences,
     ).slice(0, 12);
-    return profile ? ranked : ranked.map((job) => ({ ...job, score: null }));
+    return profile
+      ? ranked
+      : ranked.map((job) => ({ ...job, score: null, matched: [], gaps: [] }));
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(

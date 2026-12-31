@@ -1359,15 +1359,22 @@ function MessageBubble({
                       ))}
                     </div>
                   )}
-                  {job.gaps.length > 0 && (
+                  {job.score !== null && job.gaps.length > 0 && (
                     <p className="job-detail">
                       <strong>Skills to build:</strong> {job.gaps.join(", ")}
                     </p>
                   )}
+                  {(job.score === null ||
+                    (!job.matched.length && !job.gaps.length)) &&
+                    job.skills.length > 0 && (
+                      <p className="job-detail">
+                        <strong>Listed skills:</strong> {job.skills.join(", ")}
+                      </p>
+                    )}
                   {job.missing.length > 0 && (
                     <p className="job-missing">
-                      Not provided: {job.missing.join(", ")}. Score uses known
-                      criteria.
+                      Not provided: {job.missing.join(", ")}.
+                      {job.score !== null && " Score uses known criteria."}
                     </p>
                   )}
                   <a

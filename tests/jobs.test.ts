@@ -215,9 +215,11 @@ it("maps resumeText and topN to the exact live schema", () => {
   expect(args.resumeText).toContain("Skills: Python");
 });
 
-it("does not display a personal match percentage for a keyword-only search", async () => {
+it("does not invent personal scores or skill gaps for keyword-only visitors", async () => {
   const results = await searchJobs("Find AI Engineer jobs");
   expect(results.every((job) => job.score === null)).toBe(true);
+  expect(results.every((job) => job.gaps.length === 0 && job.matched.length === 0)).toBe(true);
+  expect(results.some((job) => job.skills.length > 0)).toBe(true);
 });
 
 it("uses the selected keyword and location instead of a saved resume search", async () => {
