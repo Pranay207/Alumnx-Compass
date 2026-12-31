@@ -48,6 +48,25 @@ test("knowledge chat persists, feedback drives analytics, and mobile layout fits
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  await page
+    .getByRole("button", { name: "Open conversations", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Workspace navigation" })
+    .getByRole("link", { name: "Analytics", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Every conversation, understood." }),
+  ).toBeVisible();
+  await expect(page.getByText("100%", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open conversations", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Workspace navigation" })
+    .getByRole("link", { name: "Conversations", exact: true })
+    .click();
+  await expect(page.locator(".assistant-bubble")).toContainText(/₹20,060/);
   if (shots)
     await page.screenshot({
       path: path.join(shots, "Alumnx-Compass-Mobile.png"),

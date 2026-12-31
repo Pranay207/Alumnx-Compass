@@ -1565,6 +1565,9 @@ textarea::placeholder {
 .mobile-only {
   display: none;
 }
+.mobile-navigation {
+  display: none;
+}
 .sidebar-scrim {
   display: none;
 }
@@ -2110,6 +2113,31 @@ textarea::placeholder {
   }
   .mobile-only {
     display: grid;
+  }
+  .mobile-navigation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-shrink: 0;
+  }
+  .mobile-navigation a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .mobile-navigation a[aria-current="page"] {
+    border-color: #c6ded4;
+    background: var(--pale);
+    color: var(--dark-green);
   }
   .workspace-header {
     height: 57px;

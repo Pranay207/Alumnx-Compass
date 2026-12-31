@@ -1,13 +1,14 @@
 import { chromium } from "@playwright/test";
 import path from "node:path";
 const browser = await chromium.launch({ channel: "msedge", headless: true });
+const base = process.env.COMPASS_TEST_URL || "http://127.0.0.1:3000";
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 960 },
   });
-  await page.goto("http://127.0.0.1:3000");
+  await page.goto(base);
   await page
-    .getByRole("button", { name: /AI connected/ })
+    .getByRole("button", { name: "AI enabled", exact: true })
     .waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: /Explore fees/ }).click();
   await page.locator(".assistant-bubble").waitFor({ timeout: 60000 });

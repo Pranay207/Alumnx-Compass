@@ -474,6 +474,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             <X size={20} />
           </button>
         </div>
+        <nav className="mobile-navigation" aria-label="Workspace navigation">
+          <Link
+            href="/"
+            aria-current={!isAnalytics ? "page" : undefined}
+            onClick={() => setMobileMenu(false)}
+          >
+            <MessageSquare size={16} /> Conversations
+          </Link>
+          <Link
+            href="/analytics"
+            aria-current={isAnalytics ? "page" : undefined}
+            onClick={() => setMobileMenu(false)}
+          >
+            <BarChart3 size={16} /> Analytics
+          </Link>
+        </nav>
         <button
           className="new-chat"
           disabled={busy}
@@ -624,28 +640,29 @@ function SetupDialog() {
   const items = [
     {
       icon: Sparkles,
-      name: "Conversational AI",
-      description: "Gemini turns source passages into contextual answers.",
+      name: "AI answers",
+      description:
+        "Explore Alumnx programs with answers grounded in the official knowledge base.",
       ready: data?.status.ai,
     },
     {
       icon: Briefcase,
       name: "Alumnx Jobs",
-      description: "Your personal MCP link enables live job searches.",
+      description:
+        "Search live job listings and compare them with your career profile.",
       ready: data?.status.jobs,
     },
     {
       icon: ShieldCheck,
-      name: "Cloud history",
-      description: "Supabase keeps your workspace available across sessions.",
-      ready: data?.status.storage === "supabase",
+      name: "Saved conversations",
+      description: "Return to your conversations in this browser.",
+      ready: Boolean(data),
     },
   ];
   return (
-    <Modal title="Your workspace connections" close={() => setSetup(false)}>
+    <Modal title="Workspace features" close={() => setSetup(false)}>
       <p className="modal-intro">
-        Your local workspace is ready. Connect these services to enable the full
-        experience.
+        See which features are enabled in this workspace.
       </p>
       <div className="connection-list">
         {items.map(({ icon: Icon, ...item }) => (
@@ -658,24 +675,16 @@ function SetupDialog() {
               <p>{item.description}</p>
             </div>
             <span className={`status-label ${item.ready ? "ready" : ""}`}>
-              {item.ready ? "Connected" : "Not connected"}
+              {item.ready ? "Enabled" : "Unavailable"}
             </span>
           </div>
         ))}
-      </div>
-      <div className="setup-note">
-        <Info size={18} />
-        <p>
-          Add your credentials to the app’s <code>.env.local</code> file and
-          restart the development server. The README includes each setup step.
-          Keep secret keys out of chat and source control.
-        </p>
       </div>
       <button
         className="primary-button full-width"
         onClick={() => setSetup(false)}
       >
-        Continue to workspace <ArrowRight size={16} />
+        Return to workspace <ArrowRight size={16} />
       </button>
     </Modal>
   );
