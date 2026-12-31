@@ -1,0 +1,8 @@
+* text=auto eol=lf
+# Source offsets and embedding hashes depend on the exact supplied bytes.
+data/alumnx-knowledge.txt -text -whitespace
+*.pdf binary
+*.docx binary
+*.png binary
+*.mp4 binary
+*.webm binary

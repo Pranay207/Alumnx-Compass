@@ -1,0 +1,1890 @@
+"use client";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import ReactMarkdown from "react-markdown";
+import {
+  Compass,
+  MessageSquare,
+  BarChart3,
+  Plus,
+  Search,
+  ArrowUpRight,
+  ArrowRight,
+  ArrowUp,
+  Paperclip,
+  BookOpen,
+  Briefcase,
+  GraduationCap,
+  Sparkles,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  X,
+  Loader2,
+  FileText,
+  MapPin,
+  Clock,
+  Smile,
+  Meh,
+  Frown,
+  Settings2,
+  Menu,
+  ShieldCheck,
+  ExternalLink,
+  Trash2,
+  Copy,
+  Info,
+} from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
+import type {
+  Conversation,
+  Message,
+  Profile,
+  Rating,
+  Source,
+  Usage,
+  Workspace,
+} from "@/lib/types";
+import { sumUsage } from "@/lib/domain";
+import { formatUsd as money } from "@/lib/pricing";
+import { analytics, conversationsInPeriod } from "@/lib/analytics";
+
+type State = {
+  data: Workspace | null;
+  active: Conversation | undefined;
+  activeId: string | null;
+  loading: boolean;
+  busy: boolean;
+  error: string;
+  setError: (value: string) => void;
+  select: (id: string | null) => void;
+  send: (text: string) => Promise<void>;
+  upload: (file: File) => Promise<void>;
+  update: (value: Conversation) => void;
+  feedback: (id: string, rating: Rating) => Promise<void>;
+  saveProfile: (profile: Profile) => Promise<void>;
+  removeAttachment: (id: string) => Promise<void>;
+  setup: boolean;
+  setSetup: (value: boolean) => void;
+};
+const Context = createContext<State | null>(null);
+function useWorkspace() {
+  const value = useContext(Context);
+  if (!value) throw new Error("Missing workspace");
+  return value;
+}
+async function request<T>(
+  url: string,
+  body?: unknown,
+  method = "POST",
+): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers:
+      body instanceof FormData
+        ? undefined
+        : { "Content-Type": "application/json" },
+    body:
+      body instanceof FormData
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
+    cache: "no-store",
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw new Error(data.error ?? "This request could not be completed.");
+  return data;
+}
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<Workspace | null>(null),
+    [activeId, setActiveId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [setup, setSetup] = useState(false);
+  const active = data?.conversations.find((c) => c.id === activeId);
+  function select(id: string | null) {
+    setActiveId(id);
+    if (id) localStorage.setItem("compass-active", id);
+    else localStorage.removeItem("compass-active");
+  }
+  function update(value: Conversation) {
+    setData((previous) => {
+      if (!previous) return previous;
+      const existing = previous.conversations.find((c) => c.id === value.id);
+      if (
+        existing &&
+        Date.parse(existing.updatedAt) > Date.parse(value.updatedAt)
+      )
+        return previous;
+      return {
+        ...previous,
+        conversations: [
+          value,
+          ...previous.conversations.filter((c) => c.id !== value.id),
+        ],
+      };
+    });
+  }
+  useEffect(() => {
+    let cancelled = false;
+    request<Workspace>("/api/workspace", undefined, "GET")
+      .then((value) => {
+        if (cancelled) return;
+        setData(value);
+        const saved = localStorage.getItem("compass-active");
+        if (saved && value.conversations.some((c) => c.id === saved))
+          setActiveId(saved);
+        else if (value.conversations.length)
+          setActiveId(value.conversations[0].id);
+      })
+      .catch((error) => {
+        if (!cancelled) setError(error.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  async function ensureConversation() {
+    if (active) return active;
+    const value = await request<Conversation>("/api/conversations", {});
+    update(value);
+    select(value.id);
+    return value;
+  }
+  async function send(text: string) {
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const value = await ensureConversation(),
+        requestId = crypto.randomUUID();
+      update({
+        ...value,
+        messages: [
+          ...value.messages,
+          {
+            id: requestId,
+            role: "user",
+            text,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      });
+      localStorage.setItem(
+        "compass-pending",
+        JSON.stringify({ id: requestId, conversationId: value.id }),
+      );
+      const result = await request<{
+        conversation: Conversation;
+        run: { status: string };
+      }>("/api/chat", { conversationId: value.id, requestId, message: text });
+      if (result.run.status === "running") {
+        for (let attempt = 0; attempt < 45; attempt++) {
+          await wait(2000);
+          const recovered = await request<{
+            conversation: Conversation;
+            run: { status: string };
+          }>("/api/runs/" + requestId, undefined, "GET");
+          if (recovered.run.status !== "running") {
+            update(recovered.conversation);
+            localStorage.removeItem("compass-pending");
+            return;
+          }
+        }
+        throw new Error(
+          "This reply is taking longer than expected. Refresh to check its saved status.",
+        );
+      }
+      update(result.conversation);
+      localStorage.removeItem("compass-pending");
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (loading || !data) return;
+    const pending = localStorage.getItem("compass-pending");
+    if (!pending) return;
+    let stop = false;
+    const recover = async () => {
+      try {
+        const { id } = JSON.parse(pending);
+        for (let attempt = 0; attempt < 45 && !stop; attempt++) {
+          const result = await request<{
+            conversation: Conversation;
+            run: { status: string; expiresAt: string };
+          }>("/api/runs/" + id, undefined, "GET");
+          if (stop) return;
+          update(result.conversation);
+          if (
+            result.run.status !== "running" ||
+            result.run.expiresAt < new Date().toISOString()
+          ) {
+            localStorage.removeItem("compass-pending");
+            return;
+          }
+          await wait(2000);
+        }
+      } catch {
+        localStorage.removeItem("compass-pending");
+      }
+    };
+    void recover();
+    return () => {
+      stop = true;
+    };
+    // Recovery runs once after the workspace loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+  async function upload(file: File) {
+    if (busy) return;
+    if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a PDF or DOCX resume smaller than 5 MB.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    let pendingAttachment: string | null = null;
+    try {
+      const value = await ensureConversation();
+      let result: Conversation;
+      if (data?.status.storage === "supabase") {
+        const signed = await request<{ id: string; signedUrl: string }>(
+          "/api/uploads/sign",
+          { name: file.name, size: file.size },
+        );
+        pendingAttachment = signed.id;
+        const sent = await fetch(signed.signedUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": /\.pdf$/i.test(file.name)
+              ? "application/pdf"
+              : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "x-upsert": "false",
+          },
+          body: file,
+        });
+        if (!sent.ok)
+          throw new Error(
+            "The resume could not be uploaded. Please try again.",
+          );
+        result = await request<Conversation>("/api/resume", {
+          conversationId: value.id,
+          attachmentId: signed.id,
+        });
+      } else {
+        const form = new FormData();
+        form.set("file", file);
+        form.set("conversationId", value.id);
+        result = await request<Conversation>("/api/resume", form);
+      }
+      pendingAttachment = null;
+      update(result);
+    } catch (error) {
+      let cleanupFailed = false;
+      if (pendingAttachment) {
+        try {
+          await request(
+            "/api/attachments/" + pendingAttachment,
+            undefined,
+            "DELETE",
+          );
+        } catch {
+          cleanupFailed = true;
+        }
+      }
+      try {
+        setData(await request<Workspace>("/api/workspace", undefined, "GET"));
+      } catch {
+        /* Retain the loaded history. */
+      }
+      setError(
+        (error as Error).message +
+          (cleanupFailed
+            ? " The incomplete upload could not be removed. Please retry the upload cleanup."
+            : ""),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function feedback(id: string, rating: Rating) {
+    if (!active) return;
+    try {
+      update(
+        await request<Conversation>("/api/feedback", {
+          conversationId: active.id,
+          messageId: id,
+          rating,
+        }),
+      );
+    } catch (error) {
+      setError((error as Error).message);
+    }
+  }
+  async function saveProfile(profile: Profile) {
+    if (!active) return;
+    update(
+      await request<Conversation>("/api/profile", {
+        conversationId: active.id,
+        profile,
+      }),
+    );
+  }
+  async function removeAttachment(id: string) {
+    await request("/api/attachments/" + id, undefined, "DELETE");
+    const refreshed = await request<Workspace>(
+      "/api/workspace",
+      undefined,
+      "GET",
+    );
+    setData(refreshed);
+  }
+  return (
+    <Context.Provider
+      value={{
+        data,
+        active,
+        activeId,
+        loading,
+        busy,
+        error,
+        setError,
+        select,
+        send,
+        upload,
+        update,
+        feedback,
+        saveProfile,
+        removeAttachment,
+        setup,
+        setSetup,
+      }}
+    >
+      {children}
+    </Context.Provider>
+  );
+}
+function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="brand">
+      <span className="brand-mark">
+        <Compass size={compact ? 23 : 26} strokeWidth={1.7} />
+      </span>
+      {!compact && (
+        <span>
+          compass<span className="brand-by">BY ALUMNX AI LABS</span>
+        </span>
+      )}
+    </div>
+  );
+}
+export function AppShell({ children }: { children: ReactNode }) {
+  const { data, activeId, select, setSetup, error, setError, loading, busy } =
+    useWorkspace();
+  const pathname = usePathname(),
+    router = useRouter();
+  const [search, setSearch] = useState(""),
+    [mobileMenu, setMobileMenu] = useState(false);
+  const isAnalytics = pathname.startsWith("/analytics");
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "k" &&
+        !busy
+      ) {
+        event.preventDefault();
+        select(null);
+        router.push("/");
+        setMobileMenu(false);
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [busy, router]);
+  const history = (data?.conversations ?? []).filter((c) =>
+    c.title.toLowerCase().includes(search.toLowerCase()),
+  );
+  return (
+    <div className="app-shell">
+      <aside className="rail">
+        <Link href="/" aria-label="Compass home">
+          <Brand compact />
+        </Link>
+        <div className="rail-nav">
+          <Link
+            href="/"
+            className={!isAnalytics ? "active" : ""}
+            aria-label="Conversations"
+          >
+            <MessageSquare size={21} />
+          </Link>
+          <Link
+            href="/analytics"
+            className={isAnalytics ? "active" : ""}
+            aria-label="Analytics"
+          >
+            <BarChart3 size={21} />
+          </Link>
+        </div>
+        <div className="rail-bottom">
+          <button
+            onClick={() => setSetup(true)}
+            aria-label="Connection settings"
+          >
+            <Settings2 size={21} />
+          </button>
+          <span className="user-avatar" title="Your private workspace">
+            Y
+          </span>
+        </div>
+      </aside>
+      <aside className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}>
+        <div className="sidebar-brand">
+          <Brand />
+          <button
+            className="icon-button mobile-only"
+            onClick={() => setMobileMenu(false)}
+            aria-label="Close conversations"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <button
+          className="new-chat"
+          disabled={busy}
+          onClick={() => {
+            select(null);
+            router.push("/");
+            setMobileMenu(false);
+          }}
+        >
+          <Plus size={18} /> New conversation <span>⌘ K</span>
+        </button>
+        <div className="search-field">
+          <Search size={16} />
+          <input
+            placeholder="Search conversations"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search conversations"
+          />
+        </div>
+        <div className="sidebar-section">
+          YOUR CONVERSATIONS <span>{data?.conversations.length ?? 0}</span>
+        </div>
+        <div className="conversation-list">
+          {loading ? (
+            <div className="sidebar-empty">
+              <Loader2 size={20} className="spin" />
+              <p>Opening your workspace…</p>
+            </div>
+          ) : history.length ? (
+            history.map((c) => (
+              <button
+                disabled={busy}
+                key={c.id}
+                className={`conversation-item ${activeId === c.id && !isAnalytics ? "selected" : ""}`}
+                onClick={() => {
+                  select(c.id);
+                  router.push("/");
+                  setMobileMenu(false);
+                }}
+              >
+                <span className="conversation-symbol">
+                  {c.profile ? (
+                    <Briefcase size={16} />
+                  ) : (
+                    <MessageSquare size={16} />
+                  )}
+                </span>
+                <span className="conversation-description">
+                  <strong>{c.title}</strong>
+                  <span>
+                    {c.messages
+                      .at(-1)
+                      ?.text.replace(/[*#]/g, "")
+                      .slice(0, 54) || "Start with a question"}
+                  </span>
+                </span>
+              </button>
+            ))
+          ) : (
+            <div className="sidebar-empty">
+              <MessageSquare size={26} strokeWidth={1.3} />
+              <p>{search ? "No conversations found." : "A fresh start."}</p>
+              <small>
+                {search
+                  ? "Try a different search."
+                  : "Your conversations will appear here, ready whenever you return."}
+              </small>
+            </div>
+          )}
+        </div>
+        <div className="sidebar-guide">
+          <div className="guide-eyebrow">
+            <span className="tiny-dot" /> BUILT AROUND YOUR NEXT STEP
+          </div>
+          <h3>Learn. Build. Move forward.</h3>
+          <p>
+            Programs, practical guidance and opportunities. One conversation
+            away.
+          </p>
+          <a href="https://alumnx.com" target="_blank" rel="noreferrer">
+            Explore Alumnx <ArrowUpRight size={15} />
+          </a>
+        </div>
+        <div className="sidebar-footer">
+          <ShieldCheck size={15} />
+          <span>Your conversations stay private</span>
+        </div>
+      </aside>
+      {mobileMenu && (
+        <button
+          className="sidebar-scrim"
+          aria-label="Close menu"
+          onClick={() => setMobileMenu(false)}
+        />
+      )}
+      <main className="main-workspace">
+        <header className="workspace-header">
+          <div className="breadcrumb">
+            <button
+              className="icon-button mobile-only"
+              onClick={() => setMobileMenu(true)}
+              aria-label="Open conversations"
+            >
+              <Menu size={21} />
+            </button>
+            <span>Your workspace</span>
+            <span className="breadcrumb-slash">/</span>
+            <strong>{isAnalytics ? "Analytics" : "Conversations"}</strong>
+          </div>
+          <div className="workspace-header-actions">
+            <button className="connection-pill" onClick={() => setSetup(true)}>
+              <span
+                className={`tiny-dot ${data?.status.ai ? "" : "muted-dot"}`}
+              />
+              {data?.status.ai ? "AI connected" : "Knowledge preview"}
+              <ChevronDown size={13} />
+            </button>
+            <span className="header-divider" />
+            <a
+              className="text-link"
+              href="https://alumnx.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Alumnx AI Labs <ArrowUpRight size={14} />
+            </a>
+          </div>
+        </header>
+        {error && (
+          <div role="alert" className="error-banner">
+            <Info size={17} />
+            <span>{error}</span>
+            <button onClick={() => setError("")} aria-label="Dismiss error">
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {children}
+      </main>
+      <SetupDialog />
+    </div>
+  );
+}
+function SetupDialog() {
+  const { data, setup, setSetup } = useWorkspace();
+  if (!setup) return null;
+  const items = [
+    {
+      icon: Sparkles,
+      name: "Conversational AI",
+      description: "Gemini turns source passages into contextual answers.",
+      ready: data?.status.ai,
+    },
+    {
+      icon: Briefcase,
+      name: "Alumnx Jobs",
+      description: "Your personal MCP link enables live job searches.",
+      ready: data?.status.jobs,
+    },
+    {
+      icon: ShieldCheck,
+      name: "Cloud history",
+      description: "Supabase keeps your workspace available across sessions.",
+      ready: data?.status.storage === "supabase",
+    },
+  ];
+  return (
+    <Modal title="Your workspace connections" close={() => setSetup(false)}>
+      <p className="modal-intro">
+        Your local workspace is ready. Connect these services to enable the full
+        experience.
+      </p>
+      <div className="connection-list">
+        {items.map(({ icon: Icon, ...item }) => (
+          <div className="connection-row" key={item.name}>
+            <span className="service-icon">
+              <Icon size={21} />
+            </span>
+            <div>
+              <strong>{item.name}</strong>
+              <p>{item.description}</p>
+            </div>
+            <span className={`status-label ${item.ready ? "ready" : ""}`}>
+              {item.ready ? "Connected" : "Not connected"}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="setup-note">
+        <Info size={18} />
+        <p>
+          Add your credentials to the app’s <code>.env.local</code> file and
+          restart the development server. The README includes each setup step.
+          Keep secret keys out of chat and source control.
+        </p>
+      </div>
+      <button
+        className="primary-button full-width"
+        onClick={() => setSetup(false)}
+      >
+        Continue to workspace <ArrowRight size={16} />
+      </button>
+    </Modal>
+  );
+}
+function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = dialog.current;
+    d?.showModal();
+    return () => {
+      d?.close();
+    };
+  }, []);
+  return (
+    <dialog
+      className="modal"
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="modal-heading">
+        <h2>{title}</h2>
+        <button
+          className="icon-button"
+          onClick={close}
+          aria-label="Close dialog"
+        >
+          <X size={20} />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+const starters = [
+  {
+    icon: GraduationCap,
+    title: "Find the right program",
+    text: "Compare the Alumnx programs and help me choose.",
+    subtitle: "A starting point that fits you",
+  },
+  {
+    icon: BookOpen,
+    title: "Explore fees & curriculum",
+    text: "What are the program fees and what is included?",
+    subtitle: "Know exactly what to expect",
+  },
+  {
+    icon: Compass,
+    title: "Plan my AI career",
+    text: "What is a practical roadmap for a software engineer moving into AI?",
+    subtitle: "Turn a goal into a direction",
+  },
+];
+export function ChatView() {
+  const { active, data, busy, loading, send, upload } = useWorkspace();
+  const [draft, setDraft] = useState(""),
+    [profileOpen, setProfileOpen] = useState(false),
+    [source, setSource] = useState<Source | null>(null);
+  const file = useRef<HTMLInputElement>(null),
+    bottom = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [active?.messages.length, busy]);
+  useEffect(() => {
+    if (active?.profile) setProfileOpen(true);
+  }, [active?.profile]);
+  const totals = sumUsage(active?.messages.flatMap((m) => m.usage ?? []) ?? []);
+  const hasMessages = Boolean(active?.messages.length);
+  async function submit(value = draft) {
+    if (!value.trim() || busy || loading) return;
+    setDraft("");
+    await send(value);
+  }
+  return (
+    <div className="chat-layout">
+      <section className="chat-panel">
+        <div className="chat-header">
+          <div className="agent-avatar">
+            <Compass size={24} />
+            <span />
+          </div>
+          <div className="agent-heading">
+            <h1>
+              Alumnx Compass <span>AI GUIDE</span>
+            </h1>
+            <p>
+              <span className="tiny-dot" /> Your next step starts here
+            </p>
+          </div>
+          <div className="chat-header-right">
+            <span className="grounded-pill">
+              <BookOpen size={14} /> Alumnx knowledge base
+            </span>
+            <button
+              className={`icon-button ${profileOpen ? "is-active" : ""}`}
+              onClick={() => setProfileOpen(!profileOpen)}
+              aria-label="Toggle career profile"
+            >
+              <Settings2 size={19} />
+            </button>
+          </div>
+        </div>
+        <div
+          className={`message-scroll ${!hasMessages ? "welcome-scroll" : ""}`}
+          aria-live="polite"
+        >
+          {!hasMessages ? (
+            <div className="welcome">
+              <div className="welcome-emblem">
+                <Compass size={43} strokeWidth={1.3} />
+                <span className="emblem-spark">
+                  <Sparkles size={15} />
+                </span>
+              </div>
+              <div className="eyebrow">
+                A LITTLE CLARITY. A LOT OF POSSIBILITY.
+              </div>
+              <h2>
+                A clearer path
+                <br />
+                into <span>AI.</span>
+              </h2>
+              <p>
+                Explore programs, make your next career move,
+                <br className="desktop-break" /> or find a job that fits. Let’s
+                figure it out together.
+              </p>
+              <div className="starter-grid">
+                {starters.map(({ icon: Icon, ...item }) => (
+                  <button
+                    disabled={busy || loading || !data}
+                    key={item.title}
+                    className="starter-card"
+                    onClick={() => void submit(item.text)}
+                  >
+                    <span className="starter-icon">
+                      <Icon size={21} strokeWidth={1.6} />
+                    </span>
+                    <strong>{item.title}</strong>
+                    <small>{item.subtitle}</small>
+                    <ArrowUpRight size={16} className="starter-arrow" />
+                  </button>
+                ))}
+              </div>
+              <button
+                disabled={busy || loading || !data}
+                className="resume-starter"
+                onClick={() => file.current?.click()}
+              >
+                <span>
+                  <Paperclip size={18} />
+                  <strong>Have a resume? Bring it along.</strong>
+                </span>
+                <span>
+                  Find opportunities that fit <ArrowRight size={15} />
+                </span>
+              </button>
+              <div className="welcome-trust">
+                <BookOpen size={13} />
+                <span>
+                  Answers grounded in Alumnx’s official knowledge base
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="messages">
+              <div className="date-divider">
+                <span>
+                  {new Date(active!.createdAt).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              </div>
+              {active!.messages.map((message) => (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  onSource={setSource}
+                />
+              ))}
+              {busy && (
+                <div className="assistant-row">
+                  <div className="small-agent">
+                    <Compass size={15} />
+                  </div>
+                  <div className="thinking-bubble">
+                    <span />
+                    <span />
+                    <span />
+                    <small>
+                      {active?.profile
+                        ? "Finding the right next step…"
+                        : "Looking into it…"}
+                    </small>
+                  </div>
+                </div>
+              )}
+              <div ref={bottom} />
+            </div>
+          )}
+        </div>
+        <div className="composer-section">
+          {active?.profile && (
+            <button
+              className="profile-context"
+              onClick={() => setProfileOpen(true)}
+            >
+              <FileText size={14} />
+              <span>Career profile ready</span>
+              <small>{active.profile.skills.length} skills</small>
+              <ArrowUpRight size={13} />
+            </button>
+          )}
+          <form
+            className="composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <button
+              className="attach-button"
+              type="button"
+              disabled={busy || loading || !data}
+              onClick={() => file.current?.click()}
+              aria-label="Upload resume"
+            >
+              <Paperclip size={21} />
+            </button>
+            <textarea
+              aria-label="Message Compass"
+              rows={1}
+              placeholder="Ask about programs, careers or your next opportunity…"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={6000}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void submit();
+                }
+              }}
+            />
+            <button
+              className="send-button"
+              disabled={!draft.trim() || busy || loading || !data}
+              aria-label="Send message"
+            >
+              {busy ? (
+                <Loader2 size={18} className="spin" />
+              ) : (
+                <ArrowUp size={20} />
+              )}
+            </button>
+          </form>
+          <input
+            type="file"
+            ref={file}
+            accept=".pdf,.docx"
+            hidden
+            onChange={(e) => {
+              const selected = e.target.files?.[0];
+              if (selected) void upload(selected);
+              e.target.value = "";
+            }}
+          />
+          <div className="composer-meta">
+            <span>
+              <ShieldCheck size={12} /> Private workspace · PDF & DOCX up to 5
+              MB
+            </span>
+            {hasMessages ? (
+              <span>
+                {usageTokens(totals, true)} <span className="meta-dot">·</span>{" "}
+                {usageCost(totals)}
+              </span>
+            ) : (
+              <span>
+                Enter to send <span className="key-cap">↵</span>
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+      {profileOpen && (
+        <ProfilePanel
+          close={() => setProfileOpen(false)}
+          onUpload={() => file.current?.click()}
+        />
+      )}
+      {source && (
+        <Modal title={source.title} close={() => setSource(null)}>
+          <div className="source-label">
+            <BookOpen size={14} /> {source.id} · Official Alumnx knowledge base
+          </div>
+          <pre className="source-text">{source.text}</pre>
+          <a
+            className="primary-button full-width"
+            href={source.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open original document <ExternalLink size={15} />
+          </a>
+        </Modal>
+      )}
+    </div>
+  );
+}
+function MessageBubble({
+  message,
+  onSource,
+}: {
+  message: Message;
+  onSource: (value: Source) => void;
+}) {
+  const { feedback, removeAttachment, setError, busy } = useWorkspace();
+  const [usageOpen, setUsageOpen] = useState(false),
+    [copied, setCopied] = useState(false);
+  const user = message.role === "user",
+    totals = sumUsage(message.usage ?? []);
+  const ratingIcons = { Happy: Smile, Neutral: Meh, "Not happy": Frown };
+  return (
+    <div className={`message-row ${user ? "user-row" : "assistant-row"}`}>
+      {!user && (
+        <div className="small-agent">
+          <Compass size={16} />
+        </div>
+      )}
+      <div className="message-content">
+        <div
+          className={`message-bubble ${user ? "user-bubble" : "assistant-bubble"} ${message.error ? "failed-bubble" : ""}`}
+        >
+          {message.attachment && (
+            <div className="attachment-card">
+              <FileText size={24} />
+              <div>
+                <strong>{message.attachment.name}</strong>
+                <span>Resume · Private upload</span>
+              </div>
+              <button
+                className="icon-button"
+                disabled={busy}
+                aria-label="Delete uploaded resume"
+                onClick={() =>
+                  void removeAttachment(message.attachment!.id).catch((error) =>
+                    setError(error.message),
+                  )
+                }
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          )}
+          <div className="markdown">
+            <ReactMarkdown
+              components={{
+                a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
+              }}
+            >
+              {message.text}
+            </ReactMarkdown>
+          </div>
+          {!!message.sources?.length && (
+            <div className="source-cards">
+              <span className="source-cards-label">
+                <BookOpen size={12} /> FROM THE KNOWLEDGE BASE
+              </span>
+              {message.sources.map((source, i) => (
+                <button key={source.id} onClick={() => onSource(source)}>
+                  <span>{i + 1}</span>
+                  {source.title.replace(/^\d+(\.\d+)?\.?\s*/, "")}
+                  <ArrowUpRight size={13} />
+                </button>
+              ))}
+            </div>
+          )}
+          {!!message.jobs?.length && (
+            <div className="job-list">
+              {message.jobs.map((job) => (
+                <article key={job.id} className="job-card">
+                  <div className="job-topline">
+                    <span className="company-avatar">
+                      {job.company.slice(0, 1)}
+                    </span>
+                    <span className="company-name">{job.company}</span>
+                    {job.score !== null && (
+                      <span className="match-score">{job.score}% match</span>
+                    )}
+                  </div>
+                  <h3>{job.title}</h3>
+                  <div className="job-meta">
+                    <span>
+                      <MapPin size={13} />
+                      {job.location || "Location not provided"}
+                    </span>
+                    <span>{job.workMode || "Work mode not provided"}</span>
+                  </div>
+                  {job.experienceLabel && (
+                    <p className="job-detail">
+                      <strong>Experience:</strong> {job.experienceLabel}
+                    </p>
+                  )}
+                  {job.applicationDeadline && (
+                    <p className="job-detail">
+                      <strong>Listed deadline:</strong>{" "}
+                      {job.applicationDeadline}
+                    </p>
+                  )}
+                  {job.availabilityNote && (
+                    <p className="job-missing">{job.availabilityNote}</p>
+                  )}
+                  {job.matched.length > 0 && (
+                    <div className="skill-list">
+                      {job.matched.map((s) => (
+                        <span key={s} className="skill matched">
+                          <Check size={11} />
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {job.gaps.length > 0 && (
+                    <p className="job-detail">
+                      <strong>Skills to build:</strong> {job.gaps.join(", ")}
+                    </p>
+                  )}
+                  {job.missing.length > 0 && (
+                    <p className="job-missing">
+                      Not provided: {job.missing.join(", ")}. Score uses known
+                      criteria.
+                    </p>
+                  )}
+                  <a
+                    href={job.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="job-link"
+                  >
+                    View original job listing <ArrowUpRight size={14} />
+                  </a>
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="bubble-time">
+            {new Date(message.createdAt).toLocaleTimeString("en-IN", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+            {user && <CheckCheck size={14} />}
+          </div>
+        </div>
+        {!user && (
+          <div className="response-tools">
+            {!message.error && (
+              <div className="rating-buttons">
+                <span>Helpful?</span>
+                {(["Happy", "Neutral", "Not happy"] as Rating[]).map(
+                  (rating) => {
+                    const Icon = ratingIcons[rating];
+                    return (
+                      <button
+                        title={rating}
+                        aria-label={`Rate ${rating}`}
+                        aria-pressed={message.feedback === rating}
+                        disabled={busy}
+                        key={rating}
+                        className={message.feedback === rating ? "rated" : ""}
+                        onClick={() => void feedback(message.id, rating)}
+                      >
+                        <Icon size={16} />
+                      </button>
+                    );
+                  },
+                )}
+                {message.feedback && <small>Feedback saved</small>}
+              </div>
+            )}
+            <div className="response-tools-right">
+              <button
+                title="Copy response"
+                aria-label="Copy response"
+                onClick={() => {
+                  void navigator.clipboard.writeText(message.text).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+              <button
+                className="usage-toggle"
+                onClick={() => setUsageOpen(!usageOpen)}
+              >
+                {message.preview
+                  ? message.category === "Jobs"
+                    ? "Resume text preview"
+                    : "Knowledge preview"
+                  : totals.hasKnownUsage
+                    ? usageTokens(totals, true)
+                    : "Usage details"}
+                <ChevronDown size={12} />
+              </button>
+            </div>
+          </div>
+        )}
+        {usageOpen && <UsageTable usage={message.usage ?? []} />}
+      </div>
+    </div>
+  );
+}
+function UsageTable({
+  usage,
+  title = "Query usage",
+}: {
+  usage: Usage[];
+  title?: string;
+}) {
+  const totals = sumUsage(usage);
+  return (
+    <div className="usage-panel">
+      <strong>{title}</strong>
+      {!usage.length ? (
+        <p>
+          No model calls were recorded. Tokens and estimated costs are
+          unavailable.
+        </p>
+      ) : (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Stage</th>
+                  <th>Input</th>
+                  <th>Output*</th>
+                  <th>Est. cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usage.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      {row.stage}
+                      <small>
+                        {row.model} · {row.status}
+                      </small>
+                    </td>
+                    <td>
+                      {row.input?.toLocaleString() ?? "—"}
+                      {row.inputSource === "countTokens" && (
+                        <small>Provider token count</small>
+                      )}
+                    </td>
+                    <td>
+                      {row.output === null
+                        ? "—"
+                        : (row.output + row.thinking).toLocaleString()}
+                    </td>
+                    <td>{money(row.cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <strong>{usageCost(totals)}</strong>
+            {totals.missingCost > 0 &&
+              ` · ${totals.missingCost} call cost unavailable. This is a known subtotal.`}
+          </p>
+          {totals.missingUsage > 0 && (
+            <p>
+              {usageTokens(totals, true)} · {totals.missingUsage} call token
+              counts unavailable.
+            </p>
+          )}
+          <p>
+            *Output includes reported thinking tokens. Costs use saved model
+            rates before credits; missing rates or usage display as unavailable.
+            {usage.some((row) => row.inputSource === "countTokens") &&
+              " Embedding input was counted by the provider before the call; no generated output tokens are charged."}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+function ProfilePanel({
+  close,
+  onUpload,
+}: {
+  close: () => void;
+  onUpload: () => void;
+}) {
+  const { active, saveProfile, send, busy, setError } = useWorkspace();
+  const [editing, setEditing] = useState(false),
+    [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(
+    active?.profile ?? null,
+  );
+  useEffect(() => {
+    setProfile(active?.profile ?? null);
+    setEditing(false);
+  }, [active?.profile]);
+  return (
+    <aside className="profile-panel">
+      <div className="profile-heading">
+        <span>Your career compass</span>
+        <button
+          className="icon-button"
+          onClick={close}
+          aria-label="Close profile"
+        >
+          <X size={18} />
+        </button>
+      </div>
+      {!profile ? (
+        <div className="profile-empty">
+          <div className="profile-illustration">
+            <FileText size={42} strokeWidth={1.2} />
+            <span>
+              <Sparkles size={18} />
+            </span>
+          </div>
+          <h3>Let’s find your fit.</h3>
+          <p>
+            A resume gives Compass a better picture of your skills and the
+            opportunities that suit you.
+          </p>
+          <button className="primary-button" onClick={onUpload}>
+            <Paperclip size={15} /> Upload your resume
+          </button>
+          <small>PDF or DOCX · Up to 5 MB</small>
+          <div className="profile-how">
+            <span className="eyebrow">WHAT HAPPENS NEXT</span>
+            {[
+              "Review your skills and experience",
+              "Set your role and preferences",
+              "Explore ranked job matches",
+            ].map((text, i) => (
+              <div key={text}>
+                <span>{i + 1}</span>
+                {text}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="profile-body">
+          <div className="profile-ready">
+            <span>
+              <Check size={15} />
+            </span>{" "}
+            Your profile is ready
+          </div>
+          <div className="profile-section-heading">
+            <h3>Career profile</h3>
+            <button
+              className="text-link"
+              disabled={busy}
+              onClick={() => setEditing(!editing)}
+            >
+              {editing ? "Cancel" : "Edit"}
+            </button>
+          </div>
+          {editing ? (
+            <form
+              className="profile-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                try {
+                  await saveProfile(profile);
+                  setEditing(false);
+                } catch (error) {
+                  setError((error as Error).message);
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              <label>
+                Skills, separated by commas
+                <textarea
+                  value={profile.skills.join(", ")}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      skills: e.target.value
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Qualifications, one per line
+                <textarea
+                  value={profile.qualifications.join("\n")}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      qualifications: e.target.value
+                        .split("\n")
+                        .map((item) => item.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Years of experience
+                <input
+                  type="number"
+                  min="0"
+                  max="70"
+                  step="0.5"
+                  value={profile.experienceYears ?? ""}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      experienceYears:
+                        e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Target role
+                <input
+                  value={profile.targetRole}
+                  placeholder="e.g. AI Engineer"
+                  onChange={(e) =>
+                    setProfile({ ...profile, targetRole: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Preferred location
+                <input
+                  value={profile.location}
+                  placeholder="e.g. Hyderabad"
+                  onChange={(e) =>
+                    setProfile({ ...profile, location: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Work mode
+                <select
+                  value={profile.workMode}
+                  onChange={(e) =>
+                    setProfile({ ...profile, workMode: e.target.value })
+                  }
+                >
+                  <option value="">Any work mode</option>
+                  <option>Remote</option>
+                  <option>Hybrid</option>
+                  <option>Onsite</option>
+                </select>
+              </label>
+              <button className="primary-button full-width" disabled={saving}>
+                {saving ? "Saving…" : "Save profile"}
+              </button>
+            </form>
+          ) : (
+            <>
+              <span className="profile-label">YOUR SKILLS</span>
+              <div className="skill-list">
+                {profile.skills.length ? (
+                  profile.skills.map((s) => (
+                    <span className="skill" key={s}>
+                      {s}
+                    </span>
+                  ))
+                ) : (
+                  <p>Add your skills to improve matching.</p>
+                )}
+              </div>
+              <div className="profile-details">
+                <div>
+                  <span>Experience</span>
+                  <strong>
+                    {profile.experienceYears === null
+                      ? "Not provided"
+                      : `${profile.experienceYears} years`}
+                  </strong>
+                </div>
+                <div>
+                  <span>Target role</span>
+                  <strong>{profile.targetRole || "Add a role"}</strong>
+                </div>
+                <div>
+                  <span>Location</span>
+                  <strong>{profile.location || "Open to locations"}</strong>
+                </div>
+                <div>
+                  <span>Work mode</span>
+                  <strong>{profile.workMode || "Any work mode"}</strong>
+                </div>
+              </div>
+              {profile.qualifications.length > 0 && (
+                <>
+                  <span className="profile-label">QUALIFICATIONS</span>
+                  <p className="qualification-text">
+                    {profile.qualifications.join(" · ")}
+                  </p>
+                </>
+              )}
+              <button
+                className="primary-button full-width"
+                disabled={busy}
+                onClick={() =>
+                  void send(
+                    `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
+                  )
+                }
+              >
+                <Search size={16} /> Find matching jobs
+              </button>
+              <p className="profile-footnote">
+                Matches explain the fit, the gaps and the information each
+                listing provides.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}
+function usageTokens(total: ReturnType<typeof sumUsage>, unit = false) {
+  if (!total.hasKnownUsage) return unit ? "Usage unavailable" : "—";
+  return (
+    (total.input + total.output).toLocaleString() +
+    (total.available ? "" : " known") +
+    (unit ? " tokens" : "")
+  );
+}
+function usageCost(total: ReturnType<typeof sumUsage>) {
+  return total.cost !== null
+    ? money(total.cost)
+    : total.knownCost !== null
+      ? `${money(total.knownCost)} known`
+      : "Cost unavailable";
+}
+export function AnalyticsView() {
+  const { data, loading, select } = useWorkspace();
+  const router = useRouter(),
+    [period, setPeriod] = useState("all"),
+    [detail, setDetail] = useState<Conversation | null>(null);
+  const conversations = useMemo(
+    () =>
+      conversationsInPeriod(
+        data?.conversations ?? [],
+        period === "all" ? null : 7,
+      ),
+    [data, period],
+  );
+  const report = useMemo(() => analytics(conversations), [conversations]);
+  const colors = ["#16836b", "#dba44a", "#cd7969"];
+  return (
+    <div className="analytics-page">
+      <div className="analytics-title">
+        <div>
+          <span className="eyebrow">WORKSPACE INSIGHTS</span>
+          <h1>Every conversation, understood.</h1>
+          <p>A clear view of your questions, feedback and AI usage.</p>
+        </div>
+        <select
+          aria-label="Analytics time range"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value)}
+        >
+          <option value="all">All time</option>
+          <option value="7">Last 7 days</option>
+        </select>
+      </div>
+      <div className="metric-grid">
+        {[
+          {
+            label: "CONVERSATIONS",
+            value: String(report.conversations),
+            hint: `${report.queries} questions asked`,
+            icon: MessageSquare,
+          },
+          {
+            label: "USER SATISFACTION",
+            value:
+              report.satisfaction === null ? "—" : report.satisfaction + "%",
+            hint: `${report.humanCount} human ratings · Happy / all ratings`,
+            icon: Smile,
+          },
+          {
+            label: "TOKENS USED",
+            value: report.totals.hasKnownUsage
+              ? (report.totals.input + report.totals.output).toLocaleString()
+              : "—",
+            hint: report.totals.missingUsage
+              ? `Known subtotal · ${report.totals.missingUsage} call token counts unavailable`
+              : report.usage.length
+                ? `${report.usage.length} model calls`
+                : "No model usage recorded",
+            icon: Sparkles,
+          },
+          {
+            label: "ESTIMATED API COST",
+            value:
+              report.totals.cost === null && report.totals.knownCost === null
+                ? "—"
+                : usageCost(report.totals),
+            hint: report.totals.missingCost
+              ? `Known subtotal · ${report.totals.missingCost} call costs unavailable`
+              : "Before credits · excludes hosting",
+            icon: BarChart3,
+          },
+        ].map(({ icon: Icon, ...item }) => (
+          <article className="metric-card" key={item.label}>
+            <div>
+              <span>{item.label}</span>
+              <Icon size={17} />
+            </div>
+            <strong>{loading ? "…" : item.value}</strong>
+            <small>{item.hint}</small>
+          </article>
+        ))}
+      </div>
+      <div className="analytics-chart-grid">
+        <section className="chart-card category-chart">
+          <div className="card-heading">
+            <div>
+              <h2>What’s on your mind</h2>
+              <p>Questions grouped by topic</p>
+            </div>
+            <span className="subtle-badge">{report.queries} questions</span>
+          </div>
+          {report.queries ? (
+            <div className="chart-container">
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart
+                  data={report.categories}
+                  barSize={27}
+                  margin={{ top: 15, right: 6, left: -25, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#e9eeeb"
+                  />
+                  <XAxis
+                    dataKey="name"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: "#7b8983" }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: "#7b8983" }}
+                  />
+                  <Tooltip cursor={{ fill: "#edf5f0" }} />
+                  <Bar dataKey="value" fill="#218b73" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <EmptyChart
+              icon="questions"
+              title="Your questions will tell a story"
+              text="Start a conversation to see which topics you explore."
+            />
+          )}
+        </section>
+        <section className="chart-card">
+          <div className="card-heading">
+            <div>
+              <h2>How helpful was Compass?</h2>
+              <p>Explicit response feedback</p>
+            </div>
+            <span className="human-label">Human Provided</span>
+          </div>
+          {report.humanCount ? (
+            <div className="feedback-chart">
+              <div className="donut">
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={report.distribution}
+                      dataKey="value"
+                      innerRadius={54}
+                      outerRadius={72}
+                      paddingAngle={4}
+                      stroke="none"
+                    >
+                      {report.distribution.map((_, i) => (
+                        <Cell key={i} fill={colors[i]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div>
+                  <strong>{report.humanCount}</strong>
+                  <span>ratings</span>
+                </div>
+              </div>
+              <div className="feedback-legend">
+                {report.distribution.map((item, i) => (
+                  <div key={item.name}>
+                    <span style={{ background: colors[i] }} />
+                    <span>{item.name}</span>
+                    <strong>{item.value}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <EmptyChart
+              icon="feedback"
+              title="Your feedback matters"
+              text="Rate a response Happy, Neutral or Not happy to see it here."
+            />
+          )}
+        </section>
+      </div>
+      <section className="sentiment-card">
+        <span className="sentiment-icon">
+          <Sparkles size={20} />
+        </span>
+        <div>
+          <strong>
+            Conversation sentiment{" "}
+            <span className="ai-label">AI Evaluated</span>
+          </strong>
+          <p>
+            Inferred only when human feedback is absent. These estimates are
+            excluded from the satisfaction score.
+          </p>
+        </div>
+        <div className="sentiment-stats">
+          {Object.entries(report.ai).map(([name, count]) => (
+            <span key={name}>
+              <strong>{count}</strong>
+              {name}
+            </span>
+          ))}
+        </div>
+      </section>
+      <section className="chart-card conversation-table-card">
+        <div className="card-heading">
+          <div>
+            <h2>A closer look</h2>
+            <p>Conversation history and usage, in one place</p>
+          </div>
+          <span className="subtle-badge">
+            {conversations.length} conversations
+          </span>
+        </div>
+        {!conversations.length ? (
+          <div className="table-empty">
+            <MessageSquare size={25} />
+            <p>Your conversations will appear here.</p>
+            <Link className="text-link" href="/">
+              Start a conversation <ArrowRight size={14} />
+            </Link>
+          </div>
+        ) : (
+          <div className="table-scroll">
+            <table className="conversation-table">
+              <thead>
+                <tr>
+                  <th>Conversation</th>
+                  <th>Questions</th>
+                  <th>Feedback</th>
+                  <th>Tokens</th>
+                  <th>Est. cost</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {conversations.map((c) => {
+                  const usage = c.messages.flatMap((m) => m.usage ?? []),
+                    total = sumUsage(usage);
+                  const ratings = c.messages.filter((m) => m.feedback);
+                  const latestAi = c.messages
+                    .filter((m) => m.role === "assistant" && m.sentiment)
+                    .at(-1)?.sentiment;
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <button
+                          className="table-title"
+                          onClick={() => {
+                            select(c.id);
+                            router.push("/");
+                          }}
+                        >
+                          {c.title}
+                        </button>
+                        <small>
+                          {new Date(c.updatedAt).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </small>
+                      </td>
+                      <td>
+                        {c.messages.filter((m) => m.role === "user").length}
+                      </td>
+                      <td>
+                        {ratings.length ? (
+                          <span className="human-label">
+                            {ratings.at(-1)!.feedback}
+                          </span>
+                        ) : latestAi ? (
+                          <span
+                            className="ai-label"
+                            title="AI Evaluated from conversation context"
+                          >
+                            {latestAi.value} · AI estimate
+                          </span>
+                        ) : (
+                          <span className="muted-text">No human rating</span>
+                        )}
+                      </td>
+                      <td>{usageTokens(total)}</td>
+                      <td>
+                        {total.cost === null && total.knownCost === null
+                          ? "—"
+                          : usageCost(total)}
+                      </td>
+                      <td>
+                        <button
+                          className="icon-button"
+                          aria-label={`View usage for ${c.title}`}
+                          onClick={() => setDetail(c)}
+                        >
+                          <ArrowUpRight size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <div className="analytics-footer">
+        <ShieldCheck size={13} /> Insights are limited to your own workspace.
+        Missing usage and prices are shown as unavailable.
+      </div>
+      {detail && (
+        <Modal title={detail.title} close={() => setDetail(null)}>
+          <UsageTable
+            usage={detail.messages.flatMap((m) => m.usage ?? [])}
+            title="Conversation usage"
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}
+function EmptyChart({
+  icon,
+  title,
+  text,
+}: {
+  icon: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="empty-chart">
+      <span>
+        {icon === "feedback" ? (
+          <Smile size={25} strokeWidth={1.3} />
+        ) : (
+          <BarChart3 size={25} strokeWidth={1.3} />
+        )}
+      </span>
+      <strong>{title}</strong>
+      <p>{text}</p>
+    </div>
+  );
+}

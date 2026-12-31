@@ -1,0 +1,138 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Conversation, Source, Usage } from "../src/lib/types";
+vi.mock("server-only", () => ({}));
+vi.mock("../src/lib/server/ai", () => ({ generate: vi.fn() }));
+vi.mock("../src/lib/server/jobs", () => ({ searchJobs: vi.fn() }));
+vi.mock("../src/lib/server/resume", () => ({ readResumeText: vi.fn() }));
+vi.mock("../src/lib/server/knowledge", () => ({ knowledge: vi.fn() }));
+vi.mock("../src/lib/server/retrieval", () => ({ retrieveKnowledge: vi.fn() }));
+vi.mock("../src/lib/server/config", () => ({ aiConfigured: () => true }));
+vi.mock("../src/lib/server/store", () => ({
+  AppError: class extends Error {
+    constructor(
+      message: string,
+      public status = 400,
+      public code?: string,
+    ) {
+      super(message);
+    }
+  },
+}));
+import { generate } from "../src/lib/server/ai";
+import { searchJobs } from "../src/lib/server/jobs";
+import { knowledge } from "../src/lib/server/knowledge";
+import { retrieveKnowledge } from "../src/lib/server/retrieval";
+import { reply } from "../src/lib/server/agent";
+import { AppError } from "../src/lib/server/store";
+const source: Source = {
+  id: "fees",
+  title: "Program fees",
+  text: "The program fee is ₹20,060.",
+  url: "https://example.test/knowledge",
+};
+function conversation(): Conversation {
+  return {
+    id: "test",
+    title: "Test",
+    createdAt: "",
+    updatedAt: "",
+    messages: [],
+  };
+}
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(knowledge).mockResolvedValue([source]);
+  vi.mocked(retrieveKnowledge).mockResolvedValue({
+    sources: [source],
+    method: "keyword",
+  });
+  vi.mocked(generate).mockImplementation(async (stage: string) =>
+    stage === "Sentiment evaluation"
+      ? { value: "Neutral", reason: "A question." }
+      : {
+          answer: "The program fee is ₹20,060.",
+          sourceIds: ["fees"],
+          category: "Fees",
+        },
+  );
+});
+it("rejects fabricated citation IDs instead of returning unsupported references", async () => {
+  vi.mocked(generate).mockResolvedValueOnce({
+    answer: "Invented answer",
+    sourceIds: ["not-in-context"],
+    category: "Fees",
+  });
+  const answer = await reply(conversation(), "What is the program fee?");
+  expect(answer.error).toBe(true);
+  expect(answer.sources).toBeUndefined();
+  expect(answer.text).not.toContain("Invented answer");
+});
+it("keeps canonical evidence available when generation times out and preserves failed usage", async () => {
+  vi.mocked(generate).mockImplementationOnce(
+    async (_stage, _system, _input, usage) => {
+      usage.push({
+        id: "failed",
+        stage: "Answer generation",
+        model: "test",
+        input: null,
+        output: null,
+        cached: 0,
+        thinking: 0,
+        cost: null,
+        duration: 35000,
+        status: "error",
+        rate: null,
+      });
+      throw new AppError("Timeout", 504);
+    },
+  );
+  const answer = await reply(conversation(), "What is the program fee?");
+  expect(answer.preview).toBe(true);
+  expect(answer.text).toContain("did not finish in time");
+  expect(answer.text).toContain("₹20,060");
+  expect(answer.sources?.[0].id).toBe("fees");
+  expect(answer.usage?.[0]).toMatchObject({ status: "error", cost: null });
+});
+it("persists explicit memory even if summarisation fails, then recalls it without a second answer call", async () => {
+  const value = conversation();
+  value.messages = Array.from({ length: 22 }, (_, index) => ({
+    id: String(index),
+    role: index % 2 ? "assistant" : "user",
+    text:
+      index === 0
+        ? "I have 4 years of React experience and can attend in the evening."
+        : index % 2
+          ? "Program guidance."
+          : "Keep my goals in mind.",
+    createdAt: "",
+  }));
+  vi.mocked(generate).mockRejectedValueOnce(new AppError("Timeout", 504));
+  const answer = await reply(value, "Recall my experience and availability");
+  expect(value.memorySource).toBe("transcript");
+  expect(value.memoryThrough).toBe(10);
+  expect(answer.text).toContain("4 years");
+  expect(answer.text).toContain("evening");
+  expect(retrieveKnowledge).not.toHaveBeenCalled();
+  expect(vi.mocked(generate).mock.calls.map((call) => call[0])).toEqual([
+    "Conversation memory",
+    "Sentiment evaluation",
+  ]);
+});
+it("asks for a role when no profile or search keyword exists", async () => {
+  const answer = await reply(
+    conversation(),
+    "Find matching jobs for my resume",
+  );
+  expect(searchJobs).not.toHaveBeenCalled();
+  expect(answer.text).toContain("which role");
+});
+it("labels a source fallback during a provider outage without accepting an invalid citation", async () => {
+  vi.mocked(generate).mockRejectedValueOnce(
+    new AppError("Gemini unavailable", 502, "model_unavailable"),
+  );
+  const answer = await reply(conversation(), "What is the program fee?");
+  expect(answer.error).not.toBe(true);
+  expect(answer.preview).toBe(true);
+  expect(answer.text).toContain("unavailable at the moment");
+  expect(answer.text).toContain("₹20,060");
+});

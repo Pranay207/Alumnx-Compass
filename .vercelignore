@@ -1,0 +1,12 @@
+.git
+.env*
+.compass
+.next*
+node_modules
+test-results
+playwright-report
+tests
+scripts
+supabase/knowledge-index.sql
+*.tsbuildinfo
+next-env.d.ts
