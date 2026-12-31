@@ -33,12 +33,12 @@ import {
   X,
   Loader2,
   FileText,
+  FileUser,
   MapPin,
   Clock,
   Smile,
   Meh,
   Frown,
-  Settings2,
   Menu,
   ShieldCheck,
   ExternalLink,
@@ -79,6 +79,8 @@ type State = {
   loading: boolean;
   busy: boolean;
   mobile: boolean;
+  profileOpen: boolean;
+  setProfileOpen: (value: boolean) => void;
   error: string;
   setError: (value: string) => void;
   select: (id: string | null) => void;
@@ -130,6 +132,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [setup, setSetup] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const active = data?.conversations.find((c) => c.id === activeId);
   function select(id: string | null) {
     setActiveId(id);
@@ -385,6 +388,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         loading,
         busy,
         mobile,
+        profileOpen,
+        setProfileOpen,
         error,
         setError,
         select,
@@ -415,8 +420,19 @@ function Brand() {
   );
 }
 export function AppShell({ children }: { children: ReactNode }) {
-  const { data, activeId, select, setSetup, error, setError, loading, busy, mobile } =
-    useWorkspace();
+  const {
+    data,
+    activeId,
+    select,
+    setSetup,
+    error,
+    setError,
+    loading,
+    busy,
+    mobile,
+    profileOpen,
+    setProfileOpen,
+  } = useWorkspace();
   const pathname = usePathname(),
     router = useRouter();
   const [search, setSearch] = useState(""),
@@ -428,6 +444,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!mobile) setMobileMenu(false);
   }, [mobile]);
   const isAnalytics = pathname.startsWith("/analytics");
+  useEffect(() => {
+    if (isAnalytics) setProfileOpen(false);
+  }, [isAnalytics, setProfileOpen]);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -621,16 +640,37 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <span>Your workspace</span>
             <span className="breadcrumb-slash">/</span>
-            <strong>{isAnalytics ? "Analytics" : "Conversations"}</strong>
+            {isAnalytics ? (
+              <strong>Analytics</strong>
+            ) : (
+              <h1 className="workspace-title">
+                <span className="workspace-desktop-title">Conversations</span>
+                <span className="workspace-mobile-title">Compass</span>
+              </h1>
+            )}
           </div>
           <div className="workspace-header-actions">
             <button className="connection-pill" onClick={() => setSetup(true)}>
               <span
                 className={`tiny-dot ${data?.status.ai ? "" : "muted-dot"}`}
               />
-              {data?.status.ai ? "AI enabled" : "Knowledge preview"}
+              {data?.status.ai ? "AI enabled" : "Preview"}
               <ChevronDown size={13} />
             </button>
+            {!isAnalytics && (
+              <button
+                className="profile-trigger"
+                onClick={() => setProfileOpen(!profileOpen)}
+                aria-label="Toggle career profile"
+                aria-controls="career-profile"
+                aria-expanded={profileOpen}
+                aria-haspopup={mobile ? "dialog" : undefined}
+                title="Career profile"
+              >
+                <FileUser size={19} />
+                <span>Career profile</span>
+              </button>
+            )}
             <span className="header-divider" />
             <a
               className="text-link"
@@ -776,14 +816,15 @@ const starters = [
   },
 ];
 export function ChatView() {
-  const { active, data, busy, loading, send, upload, mobile } = useWorkspace();
+  const {
+    active, data, busy, loading, send, upload, mobile, profileOpen, setProfileOpen,
+  } = useWorkspace();
   const [draft, setDraft] = useState(""),
-    [profileOpen, setProfileOpen] = useState(false),
     [source, setSource] = useState<Source | null>(null);
   const file = useRef<HTMLInputElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     bottom = useRef<HTMLDivElement>(null);
-  const closeProfile = useCallback(() => setProfileOpen(false), []);
+  const closeProfile = useCallback(() => setProfileOpen(false), [setProfileOpen]);
   useLayoutEffect(() => {
     const field = input.current;
     if (!field) return;
@@ -821,34 +862,6 @@ export function ChatView() {
   return (
     <div className="chat-layout">
       <section className="chat-panel" inert={mobile && profileOpen}>
-        <div className="chat-header">
-          <div className="agent-avatar">
-            <Compass size={24} />
-            <span />
-          </div>
-          <div className="agent-heading">
-            <h1>
-              Alumnx Compass <span>AI GUIDE</span>
-            </h1>
-            <p>
-              <span className="tiny-dot" /> Your next step starts here
-            </p>
-          </div>
-          <div className="chat-header-right">
-            <span className="grounded-pill">
-              <BookOpen size={14} /> Alumnx knowledge base
-            </span>
-            <button
-              className={`icon-button ${profileOpen ? "is-active" : ""}`}
-              onClick={() => setProfileOpen(!profileOpen)}
-              aria-label="Toggle career profile"
-              aria-controls="career-profile"
-              aria-expanded={profileOpen}
-            >
-              <Settings2 size={19} />
-            </button>
-          </div>
-        </div>
         <div
           className={`message-scroll ${!hasMessages ? "welcome-scroll" : ""}`}
           aria-live="polite"
@@ -1042,7 +1055,7 @@ export function ChatView() {
           const selected = e.target.files?.[0];
           if (selected)
             void upload(selected).then((succeeded) => {
-              if (succeeded) setProfileOpen(true);
+              if (succeeded && file.current?.isConnected) setProfileOpen(true);
             });
           e.target.value = "";
         }}
