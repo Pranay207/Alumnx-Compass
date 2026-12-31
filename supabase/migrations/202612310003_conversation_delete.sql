@@ -12,9 +12,12 @@ begin
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public' and tablename = 'compass_conversations'
-      and policyname = 'compass_conversations_owner' and cmd = 'ALL'
+      and cmd in ('ALL', 'DELETE')
       and 'authenticated' = any(roles)
-      and qual like '%auth.uid()%' and qual like '%user_id%'
+      and lower(regexp_replace(qual, '[[:space:]()]', '', 'g')) in (
+        'selectauth.uidasuid=user_id', 'auth.uid=user_id',
+        'user_id=selectauth.uidasuid', 'user_id=auth.uid'
+      )
   ) then
     raise exception 'The existing workspace-owner policy must be present before granting deletion';
   end if;
@@ -22,7 +25,10 @@ begin
     select 1 from pg_policies
     where schemaname = 'public' and tablename = 'compass_conversations'
       and cmd in ('ALL', 'DELETE') and roles && array['authenticated', 'public']::name[]
-      and policyname <> 'compass_conversations_owner'
+      and (qual is null or lower(regexp_replace(qual, '[[:space:]()]', '', 'g')) not in (
+        'selectauth.uidasuid=user_id', 'auth.uid=user_id',
+        'user_id=selectauth.uidasuid', 'user_id=auth.uid'
+      ))
   ) then
     raise exception 'Review additional conversation deletion policies before applying this migration';
   end if;
