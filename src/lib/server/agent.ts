@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { Conversation, Message, Usage } from "../types";
+import type { Conversation, Message, Usage, JobSearch } from "../types";
 import {
   classify,
   isJobRequest,
@@ -42,6 +42,7 @@ export async function reply(
   query: string,
   db: SupabaseClient | null = null,
   owner?: Session,
+  jobSearch?: JobSearch,
 ): Promise<Message> {
   const deadline = Date.now() + 80000;
   const usage: Usage[] = [];
@@ -64,14 +65,14 @@ export async function reply(
     return message;
   }
   try {
-    if (isJobRequest(query)) {
-      if (!value.profile && !jobKeyword(query)) {
+    if (jobSearch || isJobRequest(query)) {
+      if (!jobSearch && !value.profile && !jobKeyword(query)) {
         message.text =
           "Tell me which role you are looking for, such as AI Engineer or React Developer, or upload your resume for profile-based matches.";
         message.category = "Jobs";
       } else {
         let resumeText: string | undefined;
-        if (owner && value.profileAttachmentId) {
+        if (!jobSearch && owner && value.profileAttachmentId) {
           try {
             resumeText = (
               await readResumeText(owner, value.profileAttachmentId)
@@ -84,7 +85,7 @@ export async function reply(
               throw error;
           }
         }
-        message.jobs = await searchJobs(query, value.profile, resumeText);
+        message.jobs = await searchJobs(query, value.profile, resumeText, jobSearch);
         message.category = "Jobs";
         message.text = message.jobs.length
           ? `I found ${message.jobs.length} job${message.jobs.length === 1 ? "" : "s"} from the Alumnx portal. ${value.profile ? "I’ve ranked them against your profile and preferences. Scores reflect only the information provided by each listing." : "Upload your resume to see skill matches and gaps."}`

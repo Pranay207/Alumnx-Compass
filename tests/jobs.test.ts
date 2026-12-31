@@ -220,6 +220,44 @@ it("does not display a personal match percentage for a keyword-only search", asy
   expect(results.every((job) => job.score === null)).toBe(true);
 });
 
+it("uses the selected keyword and location instead of a saved resume search", async () => {
+  mcp.callTool.mockResolvedValueOnce({ structuredContent: { jobs: [
+    { title: "Python Engineer", job_url: "https://jobs.example/hyderabad", location: "Hyderabad", skills: ["Python"] },
+    { title: "Python Engineer", job_url: "https://jobs.example/bengaluru", location: "Bengaluru", skills: ["Python"] },
+  ] }, content: [] });
+  const result = await searchJobs("Find Python jobs in Hyderabad.", {
+    ...emptyProfile, targetRole: "React Developer", location: "Bengaluru", skills: ["Python"],
+  }, "Private original resume text.", { keyword: "Python", location: "Hyderabad" });
+  expect(mcp.callTool.mock.calls[0][0]).toEqual({
+    name: "search_jobs_by_keyword", arguments: { keyword: "Python", limit: 12 },
+  });
+  expect(result.map((job) => job.url)).toEqual(["https://jobs.example/hyderabad"]);
+});
+
+it("applies a location without inventing a personal score for a new visitor", async () => {
+  mcp.callTool.mockResolvedValueOnce({ structuredContent: { jobs: [
+    { title: "AI Engineer", job_url: "https://jobs.example/local", location: "Hyderabad" },
+    { title: "AI Engineer", job_url: "https://jobs.example/other", location: "Bengaluru" },
+  ] }, content: [] });
+  const result = await searchJobs("Find AI Engineer jobs in Hyderabad.", undefined, undefined, {
+    keyword: "AI Engineer", location: "Hyderabad",
+  });
+  expect(result).toHaveLength(1);
+  expect(result[0].score).toBeNull();
+});
+
+it("treats Remote as a work preference rather than a city name", async () => {
+  mcp.callTool.mockResolvedValueOnce({ structuredContent: { jobs: [
+    { title: "AI Engineer", job_url: "https://jobs.example/remote", work_mode: "Remote", location: "India" },
+    { title: "AI Engineer", job_url: "https://jobs.example/office", work_mode: "Onsite", location: "India" },
+  ] }, content: [] });
+  const result = await searchJobs("Find AI Engineer jobs in Remote.", undefined, undefined, {
+    keyword: "AI Engineer", location: "Remote",
+  });
+  expect(result.map((job) => job.url)).toEqual(["https://jobs.example/remote"]);
+  expect(result[0].score).toBeNull();
+});
+
 it("recognises a valid empty result without mistaking an unreadable response for no matches", async () => {
   mcp.callTool.mockResolvedValueOnce({
     structuredContent: { jobs: [] },

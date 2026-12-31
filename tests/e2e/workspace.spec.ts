@@ -3,7 +3,7 @@ import path from "node:path";
 const shots = process.env.COMPASS_SCREENSHOTS;
 test("a greeting produces a short conversational reply without document excerpts", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /Explore fees/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Explore programs/ })).toBeEnabled();
   await page.getByRole("textbox", { name: "Message Compass", exact: true }).fill("hi");
   const response = page.waitForResponse(response => new URL(response.url()).pathname === "/api/chat");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -23,14 +23,14 @@ test("knowledge chat persists, feedback drives analytics, and mobile layout fits
     page.getByRole("heading", { name: /A clearer path/ }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Explore fees/ }),
+    page.getByRole("button", { name: /Explore programs/ }),
   ).toBeEnabled();
   if (shots)
     await page.screenshot({
       path: path.join(shots, "Alumnx-Compass-Home.png"),
       fullPage: true,
     });
-  await page.getByRole("button", { name: /Explore fees/ }).click();
+  await page.getByRole("button", { name: /Explore programs/ }).click();
   await expect(page.locator(".assistant-bubble")).toBeVisible();
   await expect(page.locator(".assistant-bubble")).toContainText(/₹20,060/);
   await expect(page.locator(".source-cards button").first()).toBeVisible();

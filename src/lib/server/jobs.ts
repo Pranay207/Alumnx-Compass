@@ -2,7 +2,7 @@ import "server-only";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import type { Job, Profile } from "../types";
+import { emptyProfile, type Job, type Profile, type JobSearch } from "../types";
 import { jobKeyword, rankJobs, safeUrl } from "../domain";
 import { AppError } from "./store";
 import { jobsConfigured } from "./config";
@@ -216,8 +216,19 @@ export async function searchJobs(
   query: string,
   profile?: Profile,
   resumeText?: string,
+  search?: JobSearch,
 ) {
-  const keyword = profile?.targetRole.trim() || jobKeyword(query);
+  const keyword =
+    search?.keyword ?? (profile?.targetRole.trim() || jobKeyword(query));
+  const remote = /^remote$/i.test(search?.location?.trim() ?? "");
+  const preferences = search
+    ? {
+        ...(profile ?? emptyProfile),
+        targetRole: search.keyword,
+        location: remote ? "" : search.location?.trim() ?? "",
+        workMode: remote ? "Remote" : profile?.workMode ?? "",
+      }
+    : profile ?? emptyProfile;
   if (!profile && !keyword)
     throw new AppError(
       "Tell me the role you are looking for, or upload your resume first.",
@@ -251,7 +262,8 @@ export async function searchJobs(
       });
     }
     const tools = await client.listTools({}, { timeout: 10000 });
-    const name = profile ? "search_jobs_by_resume" : "search_jobs_by_keyword";
+    const name =
+      profile && !search ? "search_jobs_by_resume" : "search_jobs_by_keyword";
     const tool = tools.tools.find(
       (item) => item.name === name && allowed.has(item.name),
     );
@@ -263,8 +275,14 @@ export async function searchJobs(
     const args = buildToolArguments(
       tool.inputSchema,
       keyword,
-      profile,
-      resumeText,
+      search
+        ? {
+            ...emptyProfile,
+            location: preferences.location,
+            workMode: preferences.workMode,
+          }
+        : profile,
+      search ? undefined : resumeText,
     );
     const result = await client.callTool({ name, arguments: args }, undefined, {
       timeout: 15000,
@@ -284,17 +302,11 @@ export async function searchJobs(
         502,
       );
     }
-    return rankJobs(
+    const ranked = rankJobs(
       await enrichJobs(jobs),
-      profile ?? {
-        skills: [],
-        experienceYears: null,
-        qualifications: [],
-        targetRole: "",
-        location: "",
-        workMode: "",
-      },
+      preferences,
     ).slice(0, 12);
+    return profile ? ranked : ranked.map((job) => ({ ...job, score: null }));
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(

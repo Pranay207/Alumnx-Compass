@@ -52,7 +52,19 @@ export function useMobileLayout() {
   return mobile;
 }
 
-export function useMobileOverlay(
+export function useProfileOverlay() {
+  const [overlay, setOverlay] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1199px)");
+    const update = () => setOverlay(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return overlay;
+}
+
+export function useOverlayFocus(
   open: boolean,
   container: RefObject<HTMLElement | null>,
   close: () => void,
@@ -102,7 +114,6 @@ export function useMobileOverlay(
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", keydown);
       if (
-        window.matchMedia(mobileQuery).matches &&
         previous instanceof HTMLElement &&
         previous.isConnected &&
         previous.getClientRects().length > 0

@@ -38,7 +38,7 @@ test.describe("touch workspace", () => {
     });
     await page.goto("/");
     const field = page.getByRole("textbox", { name: "Message Compass", exact: true });
-    await expect(page.getByRole("button", { name: /Explore fees/ })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /Explore programs/ })).toBeEnabled();
     await field.fill("What are the program fees?");
     await field.press("Enter");
     await expect(field).toHaveValue("What are the program fees?\n");
@@ -100,7 +100,7 @@ test.describe("touch workspace", () => {
 
 test("desktop Enter submits after text composition has finished", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /Explore fees/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Explore programs/ })).toBeEnabled();
   const field = page.getByRole("textbox", { name: "Message Compass", exact: true });
   await field.fill("What are the program fees?");
   let sent = 0;

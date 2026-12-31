@@ -20,6 +20,12 @@ const bodySchema = z.object({
   conversationId: z.string().uuid(),
   requestId: z.string().uuid(),
   message: z.string().trim().min(1).max(6000),
+  jobSearch: z
+    .object({
+      keyword: z.string().trim().min(1).max(120),
+      location: z.string().trim().max(120).optional(),
+    })
+    .optional(),
 });
 export async function POST(request: Request) {
   let owner: Session | undefined, run: Run | undefined;
@@ -58,7 +64,7 @@ export async function POST(request: Request) {
       if (current.messages.length === 1)
         current.title = body.message.slice(0, 55);
     });
-    const result = await reply(value, body.message, owner.db, owner);
+    const result = await reply(value, body.message, owner.db, owner, body.jobSearch);
     run.result = result;
     const completed = await updateConversation(owner, value.id, (current) => {
       if (!current.messages.some((message) => message.id === result.id))

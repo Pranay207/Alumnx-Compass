@@ -4,7 +4,7 @@ import path from "node:path";
 
 test("the owner can delete a chat, while another session and an invalid origin cannot", async ({ page, browser }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /Explore fees/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Explore programs/ })).toBeEnabled();
   await page.getByRole("textbox", { name: "Message Compass", exact: true }).fill("hi");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.locator(".assistant-bubble")).toContainText("Hi! I’m Alumnx Compass.");

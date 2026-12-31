@@ -18,6 +18,7 @@ const protectedValues = Object.entries(values)
 const checks = [];
 const api = await request.newContext({ baseURL: origin, timeout: 45000 });
 let browser,
+  browserContext,
   phase = "public_home";
 function check(passed, name, details = {}) {
   phase = name;
@@ -105,7 +106,7 @@ try {
     "private_workspace_is_not_cached",
   );
   browser = await chromium.launch({ channel: "msedge", headless: true });
-  const context = await browser.newContext({
+  const context = browserContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
@@ -113,9 +114,9 @@ try {
   page.on("pageerror", (error) => pageErrors.push(error.name));
   await page.goto(origin);
   await page
-    .getByRole("button", { name: /Explore fees/ })
+    .getByRole("button", { name: /Explore programs/ })
     .waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: /Explore fees/ }).click();
+  await page.getByRole("button", { name: /Explore programs/ }).click();
   await page.locator(".assistant-bubble").waitFor({ timeout: 100000 });
   check(
     /20,060/.test(await page.locator(".assistant-bubble").innerText()),
@@ -162,6 +163,24 @@ try {
   process.exitCode = 1;
   console.log(JSON.stringify({ passed: false, failedStep: phase }));
 } finally {
+  if (browserContext) {
+    try {
+      const response = await browserContext.request.get(origin + "/api/workspace");
+      if (!response.ok()) throw new Error("CleanupWorkspaceUnavailable");
+      const workspace = await response.json();
+      for (const conversation of workspace.conversations) {
+        const removed = await browserContext.request.delete(
+          origin + "/api/conversations/" + conversation.id,
+          { headers: { origin } },
+        );
+        if (!removed.ok() && removed.status() !== 404) throw new Error("CleanupFailed");
+      }
+      checks.push({ name: "isolated_browser_fixtures_removed", passed: true });
+    } catch {
+      process.exitCode = 1;
+      checks.push({ name: "isolated_browser_fixtures_removed", passed: false });
+    }
+  }
   if (browser) await browser.close();
   await api.dispose();
   const report = {

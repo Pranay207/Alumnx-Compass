@@ -47,6 +47,7 @@ import {
   Trash2,
   Copy,
   Info,
+  UserRound,
 } from "lucide-react";
 import {
   BarChart,
@@ -68,11 +69,16 @@ import type {
   Source,
   Usage,
   Workspace,
+  JobSearch,
 } from "@/lib/types";
 import { sumUsage } from "@/lib/domain";
 import { formatUsd as money } from "@/lib/pricing";
 import { analytics, conversationsInPeriod } from "@/lib/analytics";
-import { useMobileLayout, useMobileOverlay } from "./mobile-layout";
+import {
+  useMobileLayout,
+  useOverlayFocus,
+  useProfileOverlay,
+} from "./mobile-layout";
 import { SourcePassage } from "./source-passage";
 import { sourceDocument, sourceTitle } from "@/lib/source-preview";
 
@@ -83,12 +89,13 @@ type State = {
   loading: boolean;
   busy: boolean;
   mobile: boolean;
+  profileOverlay: boolean;
   profileOpen: boolean;
   setProfileOpen: (value: boolean) => void;
   error: string;
   setError: (value: string) => void;
   select: (id: string | null) => void;
-  send: (text: string) => Promise<void>;
+  send: (text: string, jobSearch?: JobSearch) => Promise<void>;
   upload: (file: File) => Promise<boolean>;
   update: (value: Conversation) => void;
   feedback: (id: string, rating: Rating) => Promise<void>;
@@ -131,6 +138,7 @@ async function request<T>(
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const mobile = useMobileLayout();
+  const profileOverlay = useProfileOverlay();
   const [data, setData] = useState<Workspace | null>(null),
     [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true),
@@ -191,7 +199,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     select(value.id);
     return value;
   }
-  async function send(text: string) {
+  async function send(text: string, jobSearch?: JobSearch) {
     if (busy || !text.trim()) return;
     setBusy(true);
     setError("");
@@ -217,7 +225,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const result = await request<{
         conversation: Conversation;
         run: { status: string };
-      }>("/api/chat", { conversationId: value.id, requestId, message: text });
+      }>("/api/chat", {
+        conversationId: value.id,
+        requestId,
+        message: text,
+        jobSearch,
+      });
       if (result.run.status === "running") {
         for (let attempt = 0; attempt < 45; attempt++) {
           await wait(2000);
@@ -404,6 +417,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         loading,
         busy,
         mobile,
+        profileOverlay,
         profileOpen,
         setProfileOpen,
         error,
@@ -447,6 +461,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     loading,
     busy,
     mobile,
+    profileOverlay,
     profileOpen,
     setProfileOpen,
     removeConversation,
@@ -454,15 +469,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname(),
     router = useRouter();
   const [search, setSearch] = useState(""),
-    [mobileMenu, setMobileMenu] = useState(false);
+    [mobileMenu, setMobileMenu] = useState(false),
+    [shortcutLabel, setShortcutLabel] = useState("Ctrl+K");
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null),
     [deleting, setDeleting] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMobileMenu(false), []);
-  useMobileOverlay(mobile && mobileMenu, sidebar, closeMenu);
+  useOverlayFocus(mobile && mobileMenu, sidebar, closeMenu);
   useEffect(() => {
     if (!mobile) setMobileMenu(false);
   }, [mobile]);
+  useEffect(() => {
+    setShortcutLabel(
+      /Macintosh|Mac OS X|iPhone|iPad|iPod/.test(navigator.userAgent)
+        ? "⌘K"
+        : "Ctrl+K",
+    );
+  }, []);
   const isAnalytics = pathname.startsWith("/analytics");
   useEffect(() => {
     if (isAnalytics) setProfileOpen(false);
@@ -508,8 +531,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </nav>
         <div className="rail-bottom">
-          <span className="user-avatar" title="Your private workspace">
-            Y
+          <span
+            className="user-avatar"
+            role="img"
+            aria-label="Guest workspace"
+            title="Guest workspace"
+          >
+            <UserRound size={17} aria-hidden="true" />
           </span>
         </div>
       </aside>
@@ -552,23 +580,25 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           className="new-chat"
           disabled={busy}
+          aria-keyshortcuts={shortcutLabel === "⌘K" ? "Meta+K" : "Control+K"}
           onClick={() => {
             select(null);
             router.push("/");
             setMobileMenu(false);
           }}
         >
-          <Plus size={18} /> New conversation <span>⌘ K</span>
+          <Plus size={18} /> New conversation
+          <span aria-hidden="true">{shortcutLabel}</span>
         </button>
-        <div className="search-field">
-          <Search size={16} />
+        <label className="search-field">
+          <Search size={16} aria-hidden="true" />
           <input
             placeholder="Search conversations"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search conversations"
           />
-        </div>
+        </label>
         <div className="sidebar-section">
           YOUR CONVERSATIONS <span>{data?.conversations.length ?? 0}</span>
         </div>
@@ -683,11 +713,29 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
           <div className="workspace-header-actions">
-            <button className="connection-pill" onClick={() => setSetup(true)}>
-              <span
-                className={`tiny-dot ${data?.status.ai ? "" : "muted-dot"}`}
-              />
-              {data?.status.ai ? "AI enabled" : "Preview"}
+            <button
+              className="connection-pill"
+              onClick={() => setSetup(true)}
+              disabled={loading || !data}
+              aria-busy={loading}
+            >
+              {loading ? (
+                <Loader2 size={13} className="spin" aria-hidden="true" />
+              ) : (
+                <span
+                  className={`tiny-dot ${data?.status.ai ? "" : "muted-dot"}`}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="connection-label">
+                {loading
+                  ? "Loading…"
+                  : !data
+                    ? "Unavailable"
+                    : data.status.ai
+                      ? "AI enabled"
+                      : "Preview"}
+              </span>
               <ChevronDown size={13} />
             </button>
             {!isAnalytics && (
@@ -697,7 +745,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-label="Toggle career profile"
                 aria-controls="career-profile"
                 aria-expanded={profileOpen}
-                aria-haspopup={mobile ? "dialog" : undefined}
+                aria-haspopup={profileOverlay ? "dialog" : undefined}
                 title="Career profile"
               >
                 <FileUser size={19} />
@@ -853,32 +901,15 @@ function Modal({
     </dialog>
   );
 }
-const starters = [
-  {
-    icon: GraduationCap,
-    title: "Find the right program",
-    text: "Compare the Alumnx programs and help me choose.",
-    subtitle: "A starting point that fits you",
-  },
-  {
-    icon: BookOpen,
-    title: "Explore fees & curriculum",
-    text: "What are the program fees and what is included?",
-    subtitle: "Know exactly what to expect",
-  },
-  {
-    icon: Compass,
-    title: "Plan my AI career",
-    text: "What is a practical roadmap for a software engineer moving into AI?",
-    subtitle: "Turn a goal into a direction",
-  },
-];
 export function ChatView() {
   const {
-    active, data, busy, loading, send, upload, mobile, profileOpen, setProfileOpen,
+    active, data, busy, loading, send, upload, mobile, profileOverlay, profileOpen, setProfileOpen,
   } = useWorkspace();
   const [draft, setDraft] = useState(""),
-    [source, setSource] = useState<Source | null>(null);
+    [source, setSource] = useState<Source | null>(null),
+    [jobSearch, setJobSearch] = useState(false),
+    [jobRole, setJobRole] = useState(""),
+    [jobLocation, setJobLocation] = useState("");
   const file = useRef<HTMLInputElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
     bottom = useRef<HTMLDivElement>(null);
@@ -905,21 +936,46 @@ export function ChatView() {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [active?.messages.length, busy]);
   useEffect(() => {
-    setProfileOpen(!mobile && Boolean(active?.profile));
-    // A stored profile stays available without covering a returning phone user's chat.
+    setProfileOpen(!profileOverlay && Boolean(active?.profile));
+    // A stored profile stays available without covering a returning user's chat.
     // New uploads open it explicitly after analysis succeeds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active?.id, mobile]);
+  }, [active?.id, profileOverlay]);
   const totals = sumUsage(active?.messages.flatMap((m) => m.usage ?? []) ?? []);
   const hasMessages = Boolean(active?.messages.length);
-  async function submit(value = draft) {
+  async function submit(value = draft, jobSearch?: JobSearch) {
     if (!value.trim() || busy || loading) return;
     setDraft("");
-    await send(value);
+    await send(value, jobSearch);
   }
+  const starters = [
+    {
+      icon: GraduationCap,
+      title: "Explore programs",
+      subtitle: "Compare fees and curriculum",
+      action: () =>
+        void submit("Compare Alumnx programs, their fees and what each includes."),
+    },
+    {
+      icon: FileUser,
+      title: "Review my resume",
+      subtitle: "Understand your skills and next steps",
+      action: () => file.current?.click(),
+    },
+    {
+      icon: Briefcase,
+      title: "Find jobs",
+      subtitle: "Search by role, skill or location",
+      action: () => {
+        setJobRole(active?.profile?.targetRole ?? "");
+        setJobLocation(active?.profile?.location ?? "");
+        setJobSearch(true);
+      },
+    },
+  ];
   return (
     <div className="chat-layout">
-      <section className="chat-panel" inert={mobile && profileOpen}>
+      <section className="chat-panel" inert={profileOverlay && profileOpen}>
         <div
           className={`message-scroll ${!hasMessages ? "welcome-scroll" : ""}`}
           aria-live="polite"
@@ -951,7 +1007,7 @@ export function ChatView() {
                     disabled={busy || loading || !data}
                     key={item.title}
                     className="starter-card"
-                    onClick={() => void submit(item.text)}
+                    onClick={item.action}
                   >
                     <span className="starter-icon">
                       <Icon size={21} strokeWidth={1.6} />
@@ -962,19 +1018,6 @@ export function ChatView() {
                   </button>
                 ))}
               </div>
-              <button
-                disabled={busy || loading || !data}
-                className="resume-starter"
-                onClick={() => file.current?.click()}
-              >
-                <span>
-                  <Paperclip size={18} />
-                  <strong>Have a resume? Bring it along.</strong>
-                </span>
-                <span>
-                  Find opportunities that fit <ArrowRight size={15} />
-                </span>
-              </button>
               <div className="welcome-trust">
                 <BookOpen size={13} />
                 <span>
@@ -1127,6 +1170,53 @@ export function ChatView() {
           />
           <ProfilePanel close={closeProfile} onUpload={() => file.current?.click()} />
         </>
+      )}
+      {jobSearch && (
+        <Modal title="Find jobs" close={() => setJobSearch(false)}>
+          <p className="modal-intro">
+            Search by role or skill. Add a location to narrow the results.
+          </p>
+          <form
+            className="profile-form job-search-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!jobRole.trim() || busy || loading) return;
+              const query = `Find ${jobRole.trim()} jobs${jobLocation.trim() ? ` in ${jobLocation.trim()}` : ""}.`;
+              setJobSearch(false);
+              void submit(query, {
+                keyword: jobRole.trim(),
+                location: jobLocation.trim(),
+              });
+            }}
+          >
+            <label>
+              Role or keyword
+              <input
+                autoFocus
+                required
+                maxLength={120}
+                placeholder="e.g. AI Engineer, Python, Frontend"
+                value={jobRole}
+                onChange={(event) => setJobRole(event.target.value)}
+              />
+            </label>
+            <label>
+              Preferred location (optional)
+              <input
+                maxLength={120}
+                placeholder="e.g. Hyderabad or Remote"
+                value={jobLocation}
+                onChange={(event) => setJobLocation(event.target.value)}
+              />
+            </label>
+            <button
+              className="primary-button full-width"
+              disabled={!jobRole.trim() || busy || loading}
+            >
+              <Search size={17} /> Search jobs
+            </button>
+          </form>
+        </Modal>
       )}
       {source && (
         <Modal title={sourceTitle(source.title)} className="source-modal" close={() => setSource(null)}>
@@ -1445,9 +1535,9 @@ function ProfilePanel({
   close: () => void;
   onUpload: () => void;
 }) {
-  const { active, saveProfile, send, busy, setError, mobile } = useWorkspace();
+  const { active, saveProfile, send, busy, setError, profileOverlay } = useWorkspace();
   const panel = useRef<HTMLElement>(null);
-  useMobileOverlay(mobile, panel, close);
+  useOverlayFocus(profileOverlay, panel, close);
   const [editing, setEditing] = useState(false),
     [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(
@@ -1462,10 +1552,10 @@ function ProfilePanel({
       id="career-profile"
       ref={panel}
       className="profile-panel"
-      role={mobile ? "dialog" : undefined}
+      role={profileOverlay ? "dialog" : undefined}
       aria-label="Career profile"
-      aria-modal={mobile ? true : undefined}
-      tabIndex={mobile ? -1 : undefined}
+      aria-modal={profileOverlay ? true : undefined}
+      tabIndex={profileOverlay ? -1 : undefined}
     >
       <div className="profile-heading">
         <span>Your career compass</span>
@@ -1675,7 +1765,7 @@ function ProfilePanel({
                 className="primary-button full-width"
                 disabled={busy}
                 onClick={() => {
-                  if (mobile) close();
+                  if (profileOverlay) close();
                   void send(
                     `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
                   );
@@ -1723,6 +1813,17 @@ export function AnalyticsView() {
     [data, period],
   );
   const report = useMemo(() => analytics(conversations), [conversations]);
+  if (loading) return <AnalyticsLoading />;
+  if (!data) return (
+    <div className="analytics-page">
+      <div className="analytics-title">
+        <div>
+          <h1>Insights are unavailable</h1>
+          <p>Refresh the page to reload your workspace.</p>
+        </div>
+      </div>
+    </div>
+  );
   const colors = ["#16836b", "#dba44a", "#cd7969"];
   return (
     <div className="analytics-page">
@@ -1785,7 +1886,7 @@ export function AnalyticsView() {
               <span>{item.label}</span>
               <Icon size={17} />
             </div>
-            <strong>{loading ? "…" : item.value}</strong>
+            <strong>{item.value}</strong>
             <small>{item.hint}</small>
           </article>
         ))}
@@ -2027,6 +2128,41 @@ export function AnalyticsView() {
     </div>
   );
 }
+function AnalyticsLoading() {
+  return (
+    <div className="analytics-page analytics-loading" aria-busy="true">
+      <div className="analytics-title">
+        <div>
+          <span className="eyebrow">WORKSPACE INSIGHTS</span>
+          <h1>Every conversation, understood.</h1>
+          <p>A clear view of your questions, feedback and AI usage.</p>
+        </div>
+      </div>
+      <div className="loading-notice" role="status">
+        <Loader2 size={18} className="spin" aria-hidden="true" />
+        Loading workspace insights…
+      </div>
+      <div className="metric-grid" aria-hidden="true">
+        {[0, 1, 2, 3].map((key) => (
+          <div className="metric-card" key={key}>
+            <div className="skeleton-block skeleton-label" />
+            <div className="skeleton-block skeleton-value" />
+            <div className="skeleton-block skeleton-hint" />
+          </div>
+        ))}
+      </div>
+      <div className="analytics-chart-grid" aria-hidden="true">
+        {[0, 1].map((key) => (
+          <div className="chart-card" key={key}>
+            <div className="card-heading"><div className="skeleton-block skeleton-label" /></div>
+            <div className="skeleton-block skeleton-chart" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function EmptyChart({
   icon,
   title,

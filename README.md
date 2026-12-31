@@ -8,6 +8,7 @@ The public app creates a private guest workspace. Evaluators can use it without 
 
 ## Features
 
+- Offers direct starting points for program exploration, resume review and job search. Keyword search accepts a role or skill and an optional location, including Remote.
 - Answers program questions from the supplied knowledge base and opens the exact supporting passages. Missing information is acknowledged.
 - Saves conversations and a compact memory in a private Supabase guest workspace. Returning to the same browser restores the history.
 - Accepts PDF and DOCX resumes, extracts explicit skills, experience and qualifications, and lets the user correct every profile field.
@@ -17,7 +18,7 @@ The public app creates a private guest workspace. Evaluators can use it without 
 - Shows query and conversation usage by stage, model, input/output tokens, and estimated cost. Missing usage remains unavailable, while known counts and costs stay visible as subtotals.
 - Handles greetings without a model call. If an AI answer fails, it shows a brief retry message with relevant source passages available to read.
 - Lets users delete individual conversations and removes resumes that are no longer referenced by another chat.
-- Adapts navigation, chat and profile editing to phone screens, with larger touch targets, keyboard-aware sizing and multiline message entry. On phones, tap the send arrow to submit a message.
+- Adapts navigation, chat and profile editing to phone screens, with larger touch targets, keyboard-aware sizing and multiline message entry. Career profiles open as an overlay below 1200px so the chat keeps its width. On phones, tap the send arrow to submit a message.
 
 ## Technology
 
@@ -182,7 +183,7 @@ node scripts/verify-public-deployment.mjs
 
 Live checks create separate guest workspaces, use synthetic resumes, keep authentication cookies in memory, and remove uploaded test files. Model-backed checks consume API credits.
 
-Verified on 31 December 2026: **97 unit tests**, **6 browser tests**, and the production build passed. The public application passed **54 product checks**, **19 ownership checks**, **16 public-access/mobile checks**, and separate long-conversation memory and concurrent-edit checks.
+Verified on 31 December 2026: **114 unit tests**, **23 browser tests**, and the production build passed. Browser coverage includes chat persistence, source reading, resume editing, conversation deletion, ownership isolation, feedback, concurrent edits, job-search inputs, loading and failure states, tablet overlays, platform shortcuts and mobile keyboard behaviour. Public deployment checks verify real model answers and recorded usage, source links, private sessions and the mobile composer.
 
 ## Deployment
 

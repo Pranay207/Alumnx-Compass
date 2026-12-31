@@ -10,7 +10,7 @@ try {
   await page
     .getByRole("button", { name: "AI enabled", exact: true })
     .waitFor({ timeout: 30000 });
-  await page.getByRole("button", { name: /Explore fees/ }).click();
+  await page.getByRole("button", { name: /Explore programs/ }).click();
   await page.locator(".assistant-bubble").waitFor({ timeout: 60000 });
   const answer = await page.locator(".assistant-bubble").innerText();
   if (!/20,060/.test(answer) || !/25,000/.test(answer))

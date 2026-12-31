@@ -13,6 +13,7 @@ const api = await request.newContext({
 });
 const checks = [];
 const uploads = [];
+const createdConversations = [];
 const knowledgeMetadata = JSON.parse(
   await readFile(
     path.join(process.cwd(), "data", "knowledge-source.json"),
@@ -32,6 +33,7 @@ async function newConversation() {
   const response = await api.post("/api/conversations", { data: {} });
   const body = await response.json();
   check(response.ok() && Boolean(body.id), "new_cloud_conversation");
+  createdConversations.push(body.id);
   return body;
 }
 async function chat(id, message) {
@@ -434,8 +436,17 @@ try {
   console.log(JSON.stringify({ passed: false, failedStep: phase }));
   process.exitCode = 1;
 } finally {
+  let cleaned = true;
   for (const id of uploads)
-    await api.delete("/api/attachments/" + id).catch(() => {});
+    await api.delete("/api/attachments/" + id).then(response => {
+      if (!response.ok() && response.status() !== 404) cleaned = false;
+    }).catch(() => { cleaned = false; });
+  for (const id of createdConversations)
+    await api.delete("/api/conversations/" + id).then(response => {
+      if (!response.ok() && response.status() !== 404) cleaned = false;
+    }).catch(() => { cleaned = false; });
+  checks.push({ name: "isolated_product_fixtures_removed", passed: cleaned });
+  if (!cleaned) process.exitCode = 1;
   if (browser) await browser.close();
   await api.dispose();
   const report = {

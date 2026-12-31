@@ -1,6 +1,7 @@
 export type Category =
   "Programs" | "Fees" | "Schedules" | "Careers" | "Jobs" | "Other";
 export type Rating = "Happy" | "Neutral" | "Not happy";
+export type JobSearch = { keyword: string; location?: string };
 export type Source = { id: string; title: string; text: string; url: string };
 export type Usage = {
   id: string;
