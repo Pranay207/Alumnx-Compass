@@ -85,11 +85,16 @@ test.describe("touch workspace", () => {
     await profile.getByRole("button", { name: "Save profile", exact: true }).tap();
     await expect(profile.locator(".profile-details")).toContainText("Hyderabad");
     await page.setViewportSize({ width: 393, height: 720 });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Upload resume", exact: true })).toBeEnabled();
+    await expect(profile).toHaveCount(0);
+    await page.getByRole("button", { name: "Toggle career profile", exact: true }).tap();
+    await expect(profile.locator(".profile-details")).toContainText("Hyderabad");
     await profile.getByRole("button", { name: "Find matching jobs", exact: true }).tap();
     await expect(profile).toHaveCount(0);
     await expect(page.locator(".assistant-bubble").last()).toContainText(/job|live/i);
     await page.getByRole("button", { name: "Delete uploaded resume", exact: true }).tap();
-    await expect(page.getByText("synthetic-resume.pdf", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".attachment-card")).toHaveCount(0);
   });
 });
 

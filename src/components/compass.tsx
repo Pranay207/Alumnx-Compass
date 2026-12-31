@@ -83,7 +83,7 @@ type State = {
   setError: (value: string) => void;
   select: (id: string | null) => void;
   send: (text: string) => Promise<void>;
-  upload: (file: File) => Promise<void>;
+  upload: (file: File) => Promise<boolean>;
   update: (value: Conversation) => void;
   feedback: (id: string, rating: Rating) => Promise<void>;
   saveProfile: (profile: Profile) => Promise<void>;
@@ -271,10 +271,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
   async function upload(file: File) {
-    if (busy) return;
+    if (busy) return false;
     if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
       setError("Choose a PDF or DOCX resume smaller than 5 MB.");
-      return;
+      return false;
     }
     setBusy(true);
     setError("");
@@ -314,6 +314,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       pendingAttachment = null;
       update(result);
+      return true;
     } catch (error) {
       let cleanupFailed = false;
       if (pendingAttachment) {
@@ -338,6 +339,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             ? " The incomplete upload could not be removed. Please retry the upload cleanup."
             : ""),
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -400,17 +402,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     </Context.Provider>
   );
 }
-function Brand({ compact = false }: { compact?: boolean }) {
+function Brand() {
   return (
     <div className="brand">
       <span className="brand-mark">
-        <Compass size={compact ? 23 : 26} strokeWidth={1.7} />
+        <Compass size={26} strokeWidth={1.7} />
       </span>
-      {!compact && (
-        <span>
-          compass<span className="brand-by">BY ALUMNX AI LABS</span>
-        </span>
-      )}
+      <span>
+        compass<span className="brand-by">BY ALUMNX AI LABS</span>
+      </span>
     </div>
   );
 }
@@ -450,14 +450,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <aside className="rail">
-        <Link href="/" aria-label="Compass home">
-          <Brand compact />
-        </Link>
-        <div className="rail-nav">
+        <nav className="rail-nav" aria-label="Workspace sections">
           <Link
             href="/"
             className={!isAnalytics ? "active" : ""}
             aria-label="Conversations"
+            title="Conversations"
           >
             <MessageSquare size={21} />
           </Link>
@@ -465,10 +463,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             href="/analytics"
             className={isAnalytics ? "active" : ""}
             aria-label="Analytics"
+            title="Analytics"
           >
             <BarChart3 size={21} />
           </Link>
-        </div>
+        </nav>
         <div className="rail-bottom">
           <span className="user-avatar" title="Your private workspace">
             Y
@@ -806,10 +805,12 @@ export function ChatView() {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [active?.messages.length, busy]);
-  const profileAttachmentId = active?.profileAttachmentId;
   useEffect(() => {
-    setProfileOpen(Boolean(profileAttachmentId));
-  }, [active?.id, profileAttachmentId]);
+    setProfileOpen(!mobile && Boolean(active?.profile));
+    // A stored profile stays available without covering a returning phone user's chat.
+    // New uploads open it explicitly after analysis succeeds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id, mobile]);
   const totals = sumUsage(active?.messages.flatMap((m) => m.usage ?? []) ?? []);
   const hasMessages = Boolean(active?.messages.length);
   async function submit(value = draft) {
@@ -1039,7 +1040,10 @@ export function ChatView() {
         hidden
         onChange={(e) => {
           const selected = e.target.files?.[0];
-          if (selected) void upload(selected);
+          if (selected)
+            void upload(selected).then((succeeded) => {
+              if (succeeded) setProfileOpen(true);
+            });
           e.target.value = "";
         }}
       />
