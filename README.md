@@ -69,6 +69,8 @@ All real values belong in `.env.local` or the hosting provider's environment set
 
 In Supabase, enable the Data API and anonymous sign-ins. Run `supabase/migrations/202612300001_compass.sql` in the SQL Editor. It creates the owner-restricted tables and private `resumes` bucket. Keep automatic API grants for new tables disabled.
 
+For an existing project that does not permit conversation deletion, run `supabase/migrations/202612310003_conversation_delete.sql`. It checks the existing owner policy and row-level security before granting the conversation delete permission.
+
 For Jobs, sign in to [Alumnx Jobs](https://alumnx.com/jobs), copy your own connection link, and set `ALUMNX_MCP_URL`. Compass discovers and calls only `search_jobs_by_keyword` and `search_jobs_by_resume`. It never calls `post_job`.
 
 ## Install the knowledge index
