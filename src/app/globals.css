@@ -2351,7 +2351,7 @@ textarea::placeholder {
     padding-inline: 16px;
   }
 }
-@media (max-height: 790px) and (min-width: 761px) {
+@media (max-height: 940px) and (min-width: 761px) {
   .welcome {
     padding-top: 23px;
     padding-bottom: 18px;
@@ -2367,7 +2367,7 @@ textarea::placeholder {
     height: 36px;
   }
   .welcome h2 {
-    font-size: 41px;
+    font-size: 47px;
     margin: 11px 0 14px;
   }
   .starter-grid {
@@ -2463,7 +2463,7 @@ textarea::placeholder {
     font-size: 12px;
   }
   .starter-card small {
-    font-size: 10px;
+    font-size: 11px;
     color: #819075;
   }
   .resume-starter strong {
@@ -2473,11 +2473,11 @@ textarea::placeholder {
     font-size: 10px;
   }
   .welcome-trust {
-    font-size: 10px;
+    font-size: 11px;
     color: #86957d;
   }
   .composer textarea {
-    font-size: 13px;
+    font-size: 14px;
   }
   .composer-meta {
     font-size: 9px;
@@ -2583,5 +2583,47 @@ textarea::placeholder {
   }
   .welcome > p {
     font-size: 13px;
+  }
+}
+
+@media (max-height: 780px) and (min-width: 761px) {
+  .welcome {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .welcome-emblem {
+    width: 54px;
+    height: 54px;
+    margin-bottom: 12px;
+    border-radius: 18px;
+  }
+  .welcome-emblem > svg {
+    width: 32px;
+    height: 32px;
+  }
+  .welcome h2 {
+    font-size: 36px;
+    margin: 9px 0 11px;
+  }
+  .welcome > p {
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .starter-grid {
+    margin-top: 16px;
+  }
+  .starter-card {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .starter-icon {
+    margin-bottom: 8px;
+  }
+  .resume-starter {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .welcome-trust {
+    margin-top: 12px;
   }
 }
