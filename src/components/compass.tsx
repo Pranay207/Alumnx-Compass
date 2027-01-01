@@ -1711,8 +1711,11 @@ function ProfilePanel({
             <h3>Career profile</h3>
             <button
               className="text-link"
-              disabled={busy}
-              onClick={() => setEditing(!editing)}
+              disabled={busy || saving}
+              onClick={() => {
+                setProfile(active?.profile ? cleanProfile(active.profile) : null);
+                setEditing(!editing);
+              }}
             >
               {editing ? "Cancel" : "Edit"}
             </button>
