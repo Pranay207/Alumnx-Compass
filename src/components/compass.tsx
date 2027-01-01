@@ -1956,7 +1956,7 @@ export function AnalyticsView() {
           {
             label: "CONVERSATIONS",
             value: String(report.conversations),
-            hint: `${report.queries} questions asked`,
+            hint: `${report.queries} ${report.queries === 1 ? "question" : "questions"} asked`,
             icon: MessageSquare,
           },
           {
@@ -2007,7 +2007,7 @@ export function AnalyticsView() {
               <h2>What’s on your mind</h2>
               <p>Questions grouped by topic</p>
             </div>
-            <span className="subtle-badge">{report.queries} questions</span>
+            <span className="subtle-badge">{report.queries} {report.queries === 1 ? "question" : "questions"}</span>
           </div>
           {report.queries ? (
             <div className="chart-container">

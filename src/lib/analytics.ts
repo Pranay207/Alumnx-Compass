@@ -1,5 +1,5 @@
 import type { Conversation, Rating } from "./types";
-import { sumUsage } from "./domain";
+import { classify, sumUsage } from "./domain";
 export function conversationsInPeriod(
   conversations: Conversation[],
   days: number | null,
@@ -31,10 +31,25 @@ export function analytics(conversations: Conversation[]) {
     Jobs: 0,
     Other: 0,
   };
+  // Topics describe user questions; attempts, feedback and billed usage remain
+  // response-level records. A retry can update a topic without adding a question.
+  for (const conversation of conversations) {
+    const topics = new Map(conversation.messages
+      .filter((message) => message.role === "user")
+      .map((message) => [message.id, classify(message.text)]));
+    let latestQuestion: string | undefined;
+    for (const message of conversation.messages) {
+      if (message.role === "user") latestQuestion = message.id;
+      else if (message.category) {
+        const question = message.replyTo ?? latestQuestion;
+        if (question && topics.has(question)) topics.set(question, message.category);
+      }
+    }
+    for (const topic of topics.values()) categories[topic]++;
+  }
   for (const message of answers) {
     if (message.feedback) human[message.feedback]++;
     else if (message.sentiment) ai[message.sentiment.value]++;
-    if (message.category) categories[message.category]++;
   }
   const humanCount = Object.values(human).reduce((a, b) => a + b, 0);
   const usage = answers.flatMap((m) => m.usage ?? []);

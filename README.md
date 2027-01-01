@@ -128,6 +128,8 @@ Program and career guidance uses the current saved profile alongside conversatio
 
 Upload progress follows the actual preparation, transfer and analysis requests. Chat progress identifies an answer or job search without inventing percentages. After a lost connection, **Retry request** reuses the original request ID and retrieves its saved result. **Retry answer** starts an explicit new attempt only for the latest failed answer, keeps the original user question, and retains previous attempts and usage. A completed successful answer cannot be retried through this endpoint.
 
+Analytics counts each user question once by topic, using the latest answer's classification. A retry keeps the same question count while retaining every attempt's feedback and usage in the response and cost totals.
+
 ## Job matching
 
 The live portal uses `keyword` / `topN` for keyword searches and `resumeText` / `topN` for resume searches. Compass sends extracted resume text and the user-confirmed profile, supports the portal's Markdown and JSON results, and preserves every original job URL.
