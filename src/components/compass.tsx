@@ -1641,12 +1641,14 @@ function ProfilePanel({
   useOverlayFocus(profileOverlay, panel, close);
   const [editing, setEditing] = useState(false),
     [saving, setSaving] = useState(false);
+  const [skillsExpanded, setSkillsExpanded] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(
     active?.profile ? cleanProfile(active.profile) : null,
   );
   useEffect(() => {
     setProfile(active?.profile ? cleanProfile(active.profile) : null);
     setEditing(false);
+    setSkillsExpanded(false);
   }, [active?.profile]);
   return (
     <aside
@@ -1825,36 +1827,18 @@ function ProfilePanel({
             </form>
           ) : (
             <>
-              {profile.experienceYears === null && (
-                <div className="profile-completeness">
-                  <p>Experience is missing. Add it to improve job matching and program advice.</p>
-                  <button className="text-link" onClick={() => setEditing(true)}>Add experience</button>
-                </div>
-              )}
-              <span className="profile-label">YOUR SKILLS</span>
-              <div className="skill-list">
-                {profile.skills.length ? (
-                  profile.skills.map((s) => (
-                    <span className="skill" key={s}>
-                      {s}
-                    </span>
-                  ))
-                ) : (
-                  <p>Add your skills to improve matching.</p>
-                )}
-              </div>
               <div className="profile-details">
+                <div>
+                  <span>Target role</span>
+                  <strong>{profile.targetRole || "Add a role"}</strong>
+                </div>
                 <div>
                   <span>Professional experience</span>
                   <strong>
                     {profile.experienceYears === null
                       ? "Not provided"
-                      : `${profile.experienceYears} years`}
+                      : `${profile.experienceYears} ${profile.experienceYears === 1 ? "year" : "years"}`}
                   </strong>
-                </div>
-                <div>
-                  <span>Target role</span>
-                  <strong>{profile.targetRole || "Add a role"}</strong>
                 </div>
                 <div>
                   <span>Location</span>
@@ -1865,6 +1849,35 @@ function ProfilePanel({
                   <strong>{profile.workMode || "Any work mode"}</strong>
                 </div>
               </div>
+              {profile.experienceYears === null && (
+                <div className="profile-completeness">
+                  <p>Experience is missing. Add it to improve job matching and program advice.</p>
+                  <button className="text-link" onClick={() => setEditing(true)}>Add experience</button>
+                </div>
+              )}
+              <div className="profile-skills">
+                <span className="profile-label">YOUR SKILLS · {profile.skills.length}</span>
+                <div className="skill-list" id="career-profile-skills">
+                  {profile.skills.length ? (
+                    (skillsExpanded ? profile.skills : profile.skills.slice(0, 8)).map((s) => (
+                      <span className="skill" key={s}>{s}</span>
+                    ))
+                  ) : (
+                    <p>Add your skills to improve matching.</p>
+                  )}
+                </div>
+                {profile.skills.length > 8 && (
+                  <button
+                    className="text-link profile-skills-toggle"
+                    aria-expanded={skillsExpanded}
+                    aria-controls="career-profile-skills"
+                    onClick={() => setSkillsExpanded(!skillsExpanded)}
+                  >
+                    {skillsExpanded ? "Show fewer skills" : `Show all ${profile.skills.length} skills`}
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
               {profile.qualifications.length > 0 && (
                 <>
                   <span className="profile-label">QUALIFICATIONS</span>
@@ -1873,24 +1886,25 @@ function ProfilePanel({
                   </ul>
                 </>
               )}
-              <button
-                className="primary-button full-width"
-                disabled={busy}
-                onClick={() => {
-                  if (profileOverlay) close();
-                  void send(
-                    `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
-                  );
-                }}
-              >
-                <Search size={16} /> Find matching jobs
-              </button>
-              <p className="profile-footnote">
-                Matches explain the fit, the gaps and the information each
-                listing provides.
-              </p>
             </>
           )}
+        </div>
+      )}
+      {profile && !editing && (
+        <div className="profile-footer">
+          <button
+            className="primary-button full-width"
+            disabled={busy}
+            onClick={() => {
+              if (profileOverlay) close();
+              void send(
+                `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
+              );
+            }}
+          >
+            <Search size={16} /> Find matching jobs
+          </button>
+          <p className="profile-footnote">Matches explain the fit, the gaps and the available job details.</p>
         </div>
       )}
     </aside>

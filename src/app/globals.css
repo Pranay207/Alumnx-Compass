@@ -1224,7 +1224,10 @@ textarea::placeholder {
   width: 290px;
   background: #fff;
   border-left: 1px solid var(--line);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   flex-shrink: 0;
 }
 .profile-heading {
@@ -1236,10 +1239,15 @@ textarea::placeholder {
   border-bottom: 1px solid var(--line);
   font-size: 11px;
   font-weight: 600;
+  flex-shrink: 0;
 }
 .profile-empty {
   text-align: center;
   padding: 43px 22px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .profile-illustration {
   width: 95px;
@@ -1330,6 +1338,34 @@ textarea::placeholder {
 }
 .profile-body {
   padding: 23px 21px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 16px;
+}
+.profile-footer {
+  flex-shrink: 0;
+  padding: 16px 21px;
+  border-top: 1px solid var(--line);
+  background: white;
+}
+.profile-footer .profile-footnote {
+  margin-top: 9px;
+  line-height: 1.6;
+}
+.profile-skills {
+  margin-bottom: 24px;
+}
+.profile-skills-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 6px;
+}
+.profile-skills-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 .profile-ready {
   font-size: 9px;
@@ -1386,7 +1422,7 @@ textarea::placeholder {
   color: #6d9452;
 }
 .profile-details {
-  margin: 25px 0;
+  margin: 0 0 24px;
 }
 .profile-details > div {
   display: flex;
@@ -1398,12 +1434,14 @@ textarea::placeholder {
 }
 .profile-details span {
   color: #9aa98c;
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 .profile-details strong {
   font-weight: 500;
   text-align: right;
   color: #6e8460;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .full-width {
   width: 100%;
