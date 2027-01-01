@@ -974,8 +974,15 @@ export function ChatView() {
     return () => observer.disconnect();
   }, [draft, mobile]);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [active?.messages.length, busy]);
+    const latest = active?.messages.at(-1);
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (!busy && latest?.role === "assistant" && !latest.error && latest.jobs?.length) {
+      const results = bottom.current?.parentElement?.querySelectorAll(".job-results-summary");
+      results?.[results.length - 1]?.scrollIntoView({ behavior, block: "start" });
+    } else {
+      bottom.current?.scrollIntoView({ behavior, block: "end" });
+    }
+  }, [active?.id, active?.messages.length, busy]);
   useEffect(() => {
     setProfileOpen(!profileOverlay && Boolean(active?.profile));
     // A stored profile stays available without covering a returning user's chat.
@@ -1314,6 +1321,33 @@ function MessageBubble({
   const latestQuestion = active?.messages.filter((item) => item.role === "user").at(-1)?.text ?? "";
   const nextCareerStep = message.category === "Careers" || /\b(?:choose|best fits?|fits? my|suited)\b/i.test(latestQuestion);
   const ratingIcons = { Happy: Smile, Neutral: Meh, "Not happy": Frown };
+  const hasJobResults = !user && !message.error && Boolean(message.jobs?.length);
+  const answerContent = (
+    <>
+      <div className="markdown">
+        <AnswerMarkdown>{message.text}</AnswerMarkdown>
+      </div>
+      {!!message.sources?.length && (
+        <div className="source-cards">
+          <span className="source-cards-label">
+            <BookOpen size={12} /> FROM THE KNOWLEDGE BASE
+          </span>
+          {message.sources.map((source, i) => (
+            <button
+              key={source.id}
+              onClick={() => onSource(source)}
+              aria-haspopup="dialog"
+              title="Read the supporting passage"
+            >
+              <span>{i + 1}</span>
+              {source.title.replace(/^\d+(\.\d+)?\.?\s*/, "")}
+              <ChevronRight size={14} />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
   return (
     <div className={`message-row ${user ? "user-row" : "assistant-row"}`}>
       {!user && (
@@ -1346,28 +1380,14 @@ function MessageBubble({
               </button>
             </div>
           )}
-          <div className="markdown">
-            <AnswerMarkdown>{message.text}</AnswerMarkdown>
-          </div>
-          {!!message.sources?.length && (
-            <div className="source-cards">
-              <span className="source-cards-label">
-                <BookOpen size={12} /> FROM THE KNOWLEDGE BASE
-              </span>
-              {message.sources.map((source, i) => (
-                <button
-                  key={source.id}
-                  onClick={() => onSource(source)}
-                  aria-haspopup="dialog"
-                  title="Read the supporting passage"
-                >
-                  <span>{i + 1}</span>
-                  {source.title.replace(/^\d+(\.\d+)?\.?\s*/, "")}
-                  <ChevronRight size={14} />
-                </button>
-              ))}
+          {hasJobResults ? (
+            <div className="job-results-summary">
+              <strong>{message.jobs!.length} {message.jobs!.length === 1 ? "job opportunity" : "job opportunities"}</strong>
+              <p>{message.jobs!.some(job => job.score !== null)
+                ? "Compare fit and skill gaps."
+                : "Explore the original job listings."}</p>
             </div>
-          )}
+          ) : answerContent}
           {!!message.jobs?.length && (
             <div className="job-list">
               {message.jobs.map((job) => (
@@ -1452,6 +1472,12 @@ function MessageBubble({
                 </article>
               ))}
             </div>
+          )}
+          {hasJobResults && (
+            <details className="job-response-details">
+              <summary>Search notes and advice <ChevronDown size={15} aria-hidden="true" /></summary>
+              {answerContent}
+            </details>
           )}
           <div className="bubble-time">
             {new Date(message.createdAt).toLocaleTimeString("en-IN", {

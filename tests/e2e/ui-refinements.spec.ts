@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
-import type { Conversation } from "../../src/lib/types";
+import path from "node:path";
+import type { Conversation, Job } from "../../src/lib/types";
+
+const screenshots = process.env.COMPASS_UI_SCREENSHOTS;
 
 function profileConversation(): Conversation {
   const now = new Date().toISOString();
@@ -42,11 +45,13 @@ for (const [width, height] of [[1440, 900], [1024, 768], [393, 852], [320, 568],
       const close = panel.getByRole("button", { name: "Close profile", exact: true });
       await expect(matching).toBeInViewport({ ratio: 1 });
       await expect(close).toBeInViewport({ ratio: 1 });
+      if (screenshots) await page.screenshot({ path: path.join(screenshots, `profile-${width}-${height}.png`), animations: "disabled", scale: "css" });
       await panel.getByRole("button", { name: "Show all 70 skills", exact: true }).click();
       await expect(panel.locator(".profile-skills .skill")).toHaveCount(70);
       await panel.locator(".profile-body").evaluate(element => { element.scrollTop = element.scrollHeight; });
       await expect(matching).toBeInViewport({ ratio: 1 });
       await expect(close).toBeInViewport({ ratio: 1 });
+      if (screenshots) await page.screenshot({ path: path.join(screenshots, `profile-expanded-${width}-${height}.png`), animations: "disabled", scale: "css" });
       const fewer = panel.getByRole("button", { name: "Show fewer skills", exact: true });
       await fewer.focus();
       await fewer.press("Enter");
@@ -67,3 +72,61 @@ for (const [width, height] of [[1440, 900], [1024, 768], [393, 852], [320, 568],
     });
   });
 }
+
+for (const [width, height, count] of [[1440, 852, 1], [393, 852, 3], [320, 568, 2], [393, 360, 2], [844, 390, 2]]) {
+  test.describe(`job results at ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, isMobile: width < 761 || height < 500, hasTouch: width < 761 || height < 500, reducedMotion: height === 360 ? "reduce" : "no-preference" });
+    test("opens at the first job and keeps the complete advice accessible", async ({ page }) => {
+      const conversation = profileConversation();
+      const unranked = width === 320;
+      if (unranked) delete conversation.profile;
+      const jobs = Array.from({ length: count }, (_, index): Job => ({
+        id: `ui-job-${index}`, title: `Software Engineer ${index + 1}`, company: "Example Company",
+        url: `https://example.com/jobs/${index}`, description: "Synthetic listing for browser tests.",
+        skills: ["Python", "SQL"], experienceYears: 2, experienceLabel: "2–4 years", location: "Hyderabad", workMode: "Hybrid",
+        score: !unranked && index === 0 ? 76 : null, matched: !unranked ? ["Python"] : [], gaps: [], missing: [],
+      }));
+      const advice = "Detailed search advice is retained in full. ".repeat(30).trim();
+      conversation.messages = [
+        { id: "ui-question", role: "user", text: "Find software engineering jobs", createdAt: conversation.createdAt },
+        { id: "ui-answer", role: "assistant", category: "Jobs", text: advice, createdAt: conversation.createdAt, jobs, usage: [] },
+      ];
+      await page.route("**/api/workspace", route => route.fulfill({ json: {
+        conversations: [conversation], status: { ai: true, storage: "supabase", jobs: true, pricing: true },
+      } }));
+      await page.goto("/");
+      await expect(page.locator(".job-results-summary")).toBeVisible();
+      if (await page.locator(".profile-panel").isVisible()) await page.getByRole("button", { name: "Close profile", exact: true }).click();
+      const summary = page.locator(".job-results-summary");
+      await expect(summary).toContainText(`${count} ${count === 1 ? "job opportunity" : "job opportunities"}`);
+      await expect(summary).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".job-card h3").first()).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".job-card")).toHaveCount(count);
+      await expect(page.locator(".job-link").first()).toHaveAttribute("href", jobs[0].url);
+      await expect(page.locator(".match-score")).toHaveCount(unranked ? 0 : 1);
+      await expect(page.locator(".job-response-details .markdown")).toBeHidden();
+      if (screenshots) await page.screenshot({ path: path.join(screenshots, `jobs-${width}-${height}.png`), animations: "disabled", scale: "css" });
+      const notes = page.locator(".job-response-details > summary");
+      await notes.focus();
+      await notes.press("Enter");
+      await expect(page.locator(".job-response-details")).toHaveAttribute("open", "");
+      await expect(page.locator(".job-response-details .markdown")).toHaveText(advice);
+      await expect(page.getByRole("button", { name: "Copy response", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Rate Happy", exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  });
+}
+
+test("an empty job search keeps its guidance visible without a results disclosure", async ({ page }) => {
+  const conversation = profileConversation();
+  delete conversation.profile;
+  conversation.messages.push({ id: "ui-no-jobs", role: "assistant", category: "Jobs", jobs: [], text: "No jobs matched. Try a broader role or another location.", createdAt: conversation.createdAt });
+  await page.route("**/api/workspace", route => route.fulfill({ json: {
+    conversations: [conversation], status: { ai: true, storage: "supabase", jobs: true, pricing: true },
+  } }));
+  await page.goto("/");
+  await expect(page.locator(".assistant-bubble .markdown")).toContainText("No jobs matched");
+  await expect(page.locator(".job-results-summary")).toHaveCount(0);
+  await expect(page.locator(".job-response-details")).toHaveCount(0);
+});

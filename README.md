@@ -11,8 +11,8 @@ The public app creates a private guest workspace. Evaluators can use it without 
 - Offers direct starting points for program exploration, resume review and job search. Keyword search accepts a role or skill and an optional location, including Remote.
 - Answers program questions from the supplied knowledge base and opens the exact supporting passages. Missing information is acknowledged.
 - Saves conversations and a compact memory in a private Supabase guest workspace. Returning to the same browser restores the history.
-- Accepts PDF and DOCX resumes, extracts explicit skills, experience and qualifications, and lets the user correct every profile field.
-- Calls the live Alumnx Jobs MCP service for keyword and resume searches, preserving the portal's original listing links.
+- Accepts PDF and DOCX resumes, extracts explicit skills, experience and qualifications, and lets the user correct every profile field. Role and experience appear first; skills expand on demand, and the matching action stays visible.
+- Calls the live Alumnx Jobs MCP service for keyword and resume searches, preserving the portal's original listing links. Results open at the first job card, with full search notes available below the listings.
 - Ranks resume results using known skills, experience, role and preferences, and explains matched skills, gaps and missing information.
 - Separates Human Provided feedback from AI Evaluated sentiment. Satisfaction uses human ratings only.
 - Shows query and conversation usage by stage, model, input/output tokens, and estimated cost. Missing usage remains unavailable, while known counts and costs stay visible as subtotals.
