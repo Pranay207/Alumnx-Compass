@@ -11,8 +11,8 @@ The public app creates a private guest workspace. Evaluators can use it without 
 - Offers direct starting points for program exploration, resume review and job search. Keyword search accepts a role or skill and an optional location, including Remote.
 - Answers program questions from the supplied knowledge base and opens the exact supporting passages. Missing information is acknowledged.
 - Saves conversations and a compact memory in a private Supabase guest workspace. Returning to the same browser restores the history.
-- Accepts PDF and DOCX resumes, extracts explicit skills, experience and qualifications, and lets the user correct every profile field.
-- Calls the live Alumnx Jobs MCP service for keyword and resume searches, preserving the portal's original listing links.
+- Accepts PDF and DOCX resumes, extracts explicit skills, experience and qualifications, and lets the user correct every profile field. Role and experience appear first; skills expand on demand, and the matching action stays visible.
+- Calls the live Alumnx Jobs MCP service for keyword and resume searches, preserving the portal's original listing links. Results open at the first job card, with full search notes available below the listings.
 - Ranks resume results using known skills, experience, role and preferences, and explains matched skills, gaps and missing information.
 - Separates Human Provided feedback from AI Evaluated sentiment. Satisfaction uses human ratings only.
 - Shows query and conversation usage by stage, model, input/output tokens, and estimated cost. Missing usage remains unavailable, while known counts and costs stay visible as subtotals.
@@ -122,7 +122,9 @@ The system instructions are in `src/lib/server/agent.ts` and `src/lib/server/res
 | Document and query embeddings                    | `gemini-embedding-001`                  |
 | Routing, job filtering/ranking and analytics     | Deterministic TypeScript; no model call |
 
-If memory summarisation fails, explicit user statements remain available as labelled transcript memory. If resume analysis fails, a labelled conservative text extraction offers only explicit facts for correction. A timed-out answer shows a brief retry message with any relevant source passages available to open. Failed model calls retain their usage record; no hidden model retries or provider substitutions occur.
+If memory summarisation fails, explicit user statements remain available as labelled transcript memory. If resume analysis fails, a labelled conservative text extraction offers only explicit facts for correction. An explicit fresher or no-work-experience statement remains zero years; conflicting totals remain unknown. Education and personal-project duration are excluded from professional experience. A timed-out answer shows a brief retry message with any relevant source passages available to open.
+
+Temporary Gemini server errors receive one automatic retry within the step's original time budget. Each attempt has its own usage record, including unknown counts or costs on failed requests. Quota and authorization errors and invalid JSON are not retried automatically.
 
 Program and career guidance uses the current saved profile alongside conversation memory. Corrected profile fields take precedence over older memory. Personal program recommendations begin with a provisional notice when experience is unknown and has not been supplied in the question. A profile outside a program's stated experience range is flagged. Program comparisons use the complete knowledge document and render as tables on wider screens and labelled cards on phones. Suggested next steps depend on the answer and whether a career profile is available.
 
@@ -193,7 +195,7 @@ node scripts/verify-public-deployment.mjs
 
 Live checks create separate guest workspaces, use synthetic resumes, keep authentication cookies in memory, and remove uploaded test files. Model-backed checks consume API credits.
 
-Verified on 31 December 2026: **114 unit tests**, **23 browser tests**, and the production build passed. Browser coverage includes chat persistence, source reading, resume editing, conversation deletion, ownership isolation, feedback, concurrent edits, job-search inputs, loading and failure states, tablet overlays, platform shortcuts and mobile keyboard behaviour. Public deployment checks verify real model answers and recorded usage, source links, private sessions and the mobile composer.
+The verification suite covers chat persistence, source reading, professional-experience extraction, resume editing, conversation deletion, ownership isolation, feedback, concurrent edits, job-search inputs, loading and failure states, tablet overlays, platform shortcuts and mobile keyboard behaviour. Public deployment checks exercise real model answers and recorded usage, source links, private sessions and the mobile composer. Run the verification commands above before deploying a change.
 
 ## Deployment
 

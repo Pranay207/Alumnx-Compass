@@ -25,16 +25,17 @@ This register maps the Talent Hunt brief to the implemented Alumnx Compass workf
 
 ## Submission deliverables
 
-- The production app is available at [alumnx-compass-alpha.vercel.app](https://alumnx-compass-alpha.vercel.app). It opens a private guest workspace without requiring a test login. Verification on this public URL passed 54 product checks, 19 ownership checks, 16 public-access/mobile checks, and separate memory and concurrent-edit checks on 31 December 2026.
+- The production app is available at [alumnx-compass-alpha.vercel.app](https://alumnx-compass-alpha.vercel.app). It opens a private guest workspace without requiring a test login. Verification covers actual cloud chat and retrieval, AI resume extraction, MCP searches, desktop and mobile controls, public access, owner isolation, memory and concurrent edits. Graceful fallback behaviour is tested separately from successful AI extraction.
 - Source code, setup instructions, environment placeholders, database migrations, index tooling and tests are maintained in [Pranay207/Alumnx-Compass](https://github.com/Pranay207/Alumnx-Compass).
 - Record the 2–3 minute explanation video last, after the app and public deployment have passed their final checks.
+- Give the organizers collaborator access if the repository is private, as required by the submission form.
 - Submit the final deliverables form after the deployed URL, repository and viewable video are ready.
 
-The official brief and its linked knowledge document were rechecked on 31 December 2026. The source snapshot, citations and 25-record Supabase index were refreshed to the current document. The two sources now agree on the launch and result dates and the eligibility rule for graduates of 2026 or earlier.
+The official brief, submission form and linked knowledge document were rechecked on 1 January 2027. The source snapshot still matches the current document and its recorded hash. The app uses the corresponding citations and 25-record Supabase index. The sources agree on the launch and result dates and the eligibility rule for graduates of 2026 or earlier.
 
 ## Boundaries
 
-Guest history persists in the same browser. Cross-device account sign-in and a real WhatsApp API are not included. PDF and DOCX are supported; older `.doc` files require conversion.
+Guest history persists in the same browser. Cross-device account sign-in and a real WhatsApp API are not included. Text-based PDF and DOCX are supported; older `.doc` files and image-only scans require conversion.
 
 Provider failures remain visible through labelled fallbacks and unavailable-usage records. Missing costs are not assumed to be zero. Job scores describe known fit criteria, and portal-listed past deadlines are flagged for confirmation.
 

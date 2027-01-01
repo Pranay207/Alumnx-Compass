@@ -135,6 +135,15 @@ for (const width of [1440, 393, 320]) {
     await profile.getByRole("button", { name: "Add experience", exact: true }).click();
     await expect(profile.getByRole("spinbutton", { name: "Years of experience", exact: true })).toHaveValue("");
     await expect(profile.locator("#experience-help")).toContainText("Enter 0");
+    await profile.getByRole("textbox", { name: "Target role", exact: true }).fill("Unsaved role");
+    await profile.getByRole("spinbutton", { name: "Years of experience", exact: true }).fill("5");
+    await profile.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(profile.locator(".profile-details")).toContainText("AI Engineer");
+    await expect(profile.locator(".profile-details")).not.toContainText("Unsaved role");
+    await expect(profile.locator(".profile-completeness")).toContainText("Experience is missing");
+    await profile.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(profile.getByRole("textbox", { name: "Target role", exact: true })).toHaveValue("AI Engineer");
+    await expect(profile.getByRole("spinbutton", { name: "Years of experience", exact: true })).toHaveValue("");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

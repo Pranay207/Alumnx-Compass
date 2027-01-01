@@ -46,3 +46,24 @@ it("does not convert graduation dates or vague experience into invented years", 
       .experienceYears,
   ).toBeNull();
 });
+it.each([
+  "Fresher.\nB.Tech, four-year degree, 2022–2026.\nAcademic React projects.",
+  "No professional work experience yet.\nSkills: Python, SQL.",
+  "Experience: None\nTarget role: AI Engineer",
+])("preserves explicitly stated zero professional experience in the fallback: %s", (text) => {
+  expect(explicitResumeProfile(text).experienceYears).toBe(0);
+});
+it("does not convert project years or AI-specific inexperience into professional experience totals", () => {
+  expect(explicitResumeProfile("4 years of experience in personal projects.\nB.Tech, 2022–2026.").experienceYears).toBeNull();
+  expect(explicitResumeProfile("4 years of professional software engineering experience. No prior AI experience.").experienceYears).toBe(4);
+  expect(explicitResumeProfile("4 years of professional software engineering experience. No professional experience in AI.").experienceYears).toBe(4);
+});
+it("leaves conflicting fresher and positive work-experience claims unresolved", () => {
+  expect(explicitResumeProfile("Fresher.\nExperience: 4 years.").experienceYears).toBeNull();
+});
+it.each([
+  "Personal project experience: 4 years.\nB.Tech, 2022–2026.",
+  "Experience: 4 years (of personal projects).\nB.Tech, 2022–2026.",
+])("does not count explicitly labelled personal-project duration: %s", (text) => {
+  expect(explicitResumeProfile(text).experienceYears).toBeNull();
+});

@@ -109,6 +109,9 @@ type State = {
   profileOverlay: boolean;
   profileOpen: boolean;
   setProfileOpen: (value: boolean) => void;
+  revealProfile: () => void;
+  profileRevealRequested: boolean;
+  acknowledgeProfileReveal: () => void;
   error: string;
   setError: (value: string) => void;
   select: (id: string | null) => void;
@@ -167,6 +170,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [error, setError] = useState("");
   const [setup, setSetup] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileRevealRequested, setProfileRevealRequested] = useState(false);
+  const revealProfile = useCallback(() => {
+    setProfileOpen(true);
+    setProfileRevealRequested(true);
+  }, []);
+  const acknowledgeProfileReveal = useCallback(() => setProfileRevealRequested(false), []);
+  useEffect(() => {
+    if (!profileOpen) setProfileRevealRequested(false);
+  }, [profileOpen]);
   const [progress, setProgress] = useState("");
   const [failedRequest, setFailedRequest] = useState<PendingRequest | null>(null);
   const [creditPrompt, setCreditPrompt] = useState<{
@@ -488,6 +500,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         profileOverlay,
         profileOpen,
         setProfileOpen,
+        revealProfile,
+        profileRevealRequested,
+        acknowledgeProfileReveal,
         error,
         setError,
         select,
@@ -565,6 +580,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     profileOverlay,
     profileOpen,
     setProfileOpen,
+    revealProfile,
     removeConversation,
   } = useWorkspace();
   const pathname = usePathname(),
@@ -842,7 +858,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!isAnalytics && (
               <button
                 className="profile-trigger"
-                onClick={() => setProfileOpen(!profileOpen)}
+                onClick={() => profileOpen ? setProfileOpen(false) : revealProfile()}
                 aria-label="Toggle career profile"
                 aria-controls="career-profile"
                 aria-expanded={profileOpen}
@@ -1005,7 +1021,7 @@ function Modal({
 }
 export function ChatView() {
   const {
-    active, data, busy, loading, send, upload, mobile, profileOverlay, profileOpen, setProfileOpen,
+    active, data, busy, loading, send, upload, mobile, profileOverlay, profileOpen, setProfileOpen, revealProfile,
     progress, failedRequest, retryRequest,
   } = useWorkspace();
   const [draft, setDraft] = useState(""),
@@ -1036,8 +1052,15 @@ export function ChatView() {
     return () => observer.disconnect();
   }, [draft, mobile]);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [active?.messages.length, busy]);
+    const latest = active?.messages.at(-1);
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (!busy && latest?.role === "assistant" && !latest.error && latest.jobs?.length) {
+      const results = bottom.current?.parentElement?.querySelectorAll(".job-results-summary");
+      results?.[results.length - 1]?.scrollIntoView({ behavior, block: "start" });
+    } else {
+      bottom.current?.scrollIntoView({ behavior, block: "end" });
+    }
+  }, [active?.id, active?.messages.length, busy]);
   useEffect(() => {
     setProfileOpen(!profileOverlay && Boolean(active?.profile));
     // A stored profile stays available without covering a returning user's chat.
@@ -1185,7 +1208,7 @@ export function ChatView() {
           {active?.profile && (
             <button
               className="profile-context"
-              onClick={() => setProfileOpen(true)}
+              onClick={revealProfile}
             >
               <FileText size={14} />
               <span>Career profile ready</span>
@@ -1273,7 +1296,7 @@ export function ChatView() {
           const selected = e.target.files?.[0];
           if (selected)
             void upload(selected).then((succeeded) => {
-              if (succeeded && file.current?.isConnected) setProfileOpen(true);
+              if (succeeded && file.current?.isConnected) revealProfile();
             });
           e.target.value = "";
         }}
@@ -1371,7 +1394,7 @@ function MessageBubble({
   onUpload: () => void;
   onJobSearch: () => void;
 }) {
-  const { feedback, removeAttachment, setError, busy, active, send, setProfileOpen, retryAnswer } = useWorkspace();
+  const { feedback, removeAttachment, setError, busy, active, send, revealProfile, retryAnswer } = useWorkspace();
   const [usageOpen, setUsageOpen] = useState(false),
     [copied, setCopied] = useState(false);
   const user = message.role === "user",
@@ -1379,6 +1402,33 @@ function MessageBubble({
   const latestQuestion = active?.messages.filter((item) => item.role === "user").at(-1)?.text ?? "";
   const nextCareerStep = message.category === "Careers" || /\b(?:choose|best fits?|fits? my|suited)\b/i.test(latestQuestion);
   const ratingIcons = { Happy: Smile, Neutral: Meh, "Not happy": Frown };
+  const hasJobResults = !user && !message.error && Boolean(message.jobs?.length);
+  const answerContent = (
+    <>
+      <div className="markdown">
+        <AnswerMarkdown>{message.text}</AnswerMarkdown>
+      </div>
+      {!!message.sources?.length && (
+        <div className="source-cards">
+          <span className="source-cards-label">
+            <BookOpen size={12} /> FROM THE KNOWLEDGE BASE
+          </span>
+          {message.sources.map((source, i) => (
+            <button
+              key={source.id}
+              onClick={() => onSource(source)}
+              aria-haspopup="dialog"
+              title="Read the supporting passage"
+            >
+              <span>{i + 1}</span>
+              {source.title.replace(/^\d+(\.\d+)?\.?\s*/, "")}
+              <ChevronRight size={14} />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
   return (
     <div className={`message-row ${user ? "user-row" : "assistant-row"}`}>
       {!user && (
@@ -1411,28 +1461,14 @@ function MessageBubble({
               </button>
             </div>
           )}
-          <div className="markdown">
-            <AnswerMarkdown>{message.text}</AnswerMarkdown>
-          </div>
-          {!!message.sources?.length && (
-            <div className="source-cards">
-              <span className="source-cards-label">
-                <BookOpen size={12} /> FROM THE KNOWLEDGE BASE
-              </span>
-              {message.sources.map((source, i) => (
-                <button
-                  key={source.id}
-                  onClick={() => onSource(source)}
-                  aria-haspopup="dialog"
-                  title="Read the supporting passage"
-                >
-                  <span>{i + 1}</span>
-                  {source.title.replace(/^\d+(\.\d+)?\.?\s*/, "")}
-                  <ChevronRight size={14} />
-                </button>
-              ))}
+          {hasJobResults ? (
+            <div className="job-results-summary">
+              <strong>{message.jobs!.length} {message.jobs!.length === 1 ? "job opportunity" : "job opportunities"}</strong>
+              <p>{message.jobs!.some(job => job.score !== null)
+                ? "Compare fit and skill gaps."
+                : "Explore the original job listings."}</p>
             </div>
-          )}
+          ) : answerContent}
           {!!message.jobs?.length && (
             <div className="job-list">
               {message.jobs.map((job) => (
@@ -1518,6 +1554,12 @@ function MessageBubble({
               ))}
             </div>
           )}
+          {hasJobResults && (
+            <details className="job-response-details">
+              <summary>Search notes and advice <ChevronDown size={15} aria-hidden="true" /></summary>
+              {answerContent}
+            </details>
+          )}
           <div className="bubble-time">
             {new Date(message.createdAt).toLocaleTimeString("en-IN", {
               hour: "2-digit",
@@ -1592,7 +1634,7 @@ function MessageBubble({
         {!user && latest && !message.error && !message.preview && !busy && (
           <div className="follow-up-actions" aria-label="Suggested next steps">
             {message.category === "Jobs" ? <>
-              <button onClick={active?.profile ? () => setProfileOpen(true) : onUpload}>
+              <button onClick={active?.profile ? revealProfile : onUpload}>
                 {active?.profile ? "Review my profile" : "Add a resume"}<ArrowRight size={13} />
               </button>
               <button onClick={onJobSearch}>Search another role<ArrowRight size={13} /></button>
@@ -1701,17 +1743,26 @@ function ProfilePanel({
   close: () => void;
   onUpload: () => void;
 }) {
-  const { active, saveProfile, send, busy, setError, profileOverlay } = useWorkspace();
+  const { active, saveProfile, send, busy, setError, profileOverlay, profileRevealRequested, acknowledgeProfileReveal } = useWorkspace();
   const panel = useRef<HTMLElement>(null);
   useOverlayFocus(profileOverlay, panel, close);
+  useLayoutEffect(() => {
+    if (!profileRevealRequested || !panel.current) return;
+    const body = panel.current.querySelector<HTMLElement>(".profile-body, .profile-empty");
+    if (body) body.scrollTop = 0;
+    if (!profileOverlay) panel.current.focus({ preventScroll: true });
+    acknowledgeProfileReveal();
+  }, [profileRevealRequested, profileOverlay, acknowledgeProfileReveal]);
   const [editing, setEditing] = useState(false),
     [saving, setSaving] = useState(false);
+  const [skillsExpanded, setSkillsExpanded] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(
     active?.profile ? cleanProfile(active.profile) : null,
   );
   useEffect(() => {
     setProfile(active?.profile ? cleanProfile(active.profile) : null);
     setEditing(false);
+    setSkillsExpanded(false);
   }, [active?.profile]);
   return (
     <aside
@@ -1721,7 +1772,7 @@ function ProfilePanel({
       role={profileOverlay ? "dialog" : undefined}
       aria-label="Career profile"
       aria-modal={profileOverlay ? true : undefined}
-      tabIndex={profileOverlay ? -1 : undefined}
+      tabIndex={-1}
     >
       <div className="profile-heading">
         <span>Your career compass</span>
@@ -1775,9 +1826,12 @@ function ProfilePanel({
           <div className="profile-section-heading">
             <h3>Career profile</h3>
             <button
-              className="text-link"
-              disabled={busy}
-              onClick={() => setEditing(!editing)}
+              className="text-link profile-edit-toggle"
+              disabled={busy || saving}
+              onClick={() => {
+                setProfile(active?.profile ? cleanProfile(active.profile) : null);
+                setEditing(!editing);
+              }}
             >
               {editing ? "Cancel" : "Edit"}
             </button>
@@ -1846,7 +1900,7 @@ function ProfilePanel({
                   }
                 />
               </label>
-              <small id="experience-help" className="field-help">Enter 0 if you have no professional experience. Leave blank if unknown.</small>
+              <small id="experience-help" className="field-help">Count professional work and internships only. Enter 0 if you have none; leave blank if unknown.</small>
               <label>
                 Target role
                 <input
@@ -1887,36 +1941,18 @@ function ProfilePanel({
             </form>
           ) : (
             <>
-              {profile.experienceYears === null && (
-                <div className="profile-completeness">
-                  <p>Experience is missing. Add it to improve job matching and program advice.</p>
-                  <button className="text-link" onClick={() => setEditing(true)}>Add experience</button>
-                </div>
-              )}
-              <span className="profile-label">YOUR SKILLS</span>
-              <div className="skill-list">
-                {profile.skills.length ? (
-                  profile.skills.map((s) => (
-                    <span className="skill" key={s}>
-                      {s}
-                    </span>
-                  ))
-                ) : (
-                  <p>Add your skills to improve matching.</p>
-                )}
-              </div>
               <div className="profile-details">
-                <div>
-                  <span>Experience</span>
-                  <strong>
-                    {profile.experienceYears === null
-                      ? "Not provided"
-                      : `${profile.experienceYears} years`}
-                  </strong>
-                </div>
                 <div>
                   <span>Target role</span>
                   <strong>{profile.targetRole || "Add a role"}</strong>
+                </div>
+                <div>
+                  <span>Professional experience</span>
+                  <strong>
+                    {profile.experienceYears === null
+                      ? "Not provided"
+                      : `${profile.experienceYears} ${profile.experienceYears === 1 ? "year" : "years"}`}
+                  </strong>
                 </div>
                 <div>
                   <span>Location</span>
@@ -1927,6 +1963,35 @@ function ProfilePanel({
                   <strong>{profile.workMode || "Any work mode"}</strong>
                 </div>
               </div>
+              {profile.experienceYears === null && (
+                <div className="profile-completeness">
+                  <p>Experience is missing. Add it to improve job matching and program advice.</p>
+                  <button className="text-link" onClick={() => setEditing(true)}>Add experience</button>
+                </div>
+              )}
+              <div className="profile-skills">
+                <span className="profile-label">YOUR SKILLS · {profile.skills.length}</span>
+                <div className="skill-list" id="career-profile-skills">
+                  {profile.skills.length ? (
+                    (skillsExpanded ? profile.skills : profile.skills.slice(0, 8)).map((s) => (
+                      <span className="skill" key={s}>{s}</span>
+                    ))
+                  ) : (
+                    <p>Add your skills to improve matching.</p>
+                  )}
+                </div>
+                {profile.skills.length > 8 && (
+                  <button
+                    className="text-link profile-skills-toggle"
+                    aria-expanded={skillsExpanded}
+                    aria-controls="career-profile-skills"
+                    onClick={() => setSkillsExpanded(!skillsExpanded)}
+                  >
+                    {skillsExpanded ? "Show fewer skills" : `Show all ${profile.skills.length} skills`}
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
               {profile.qualifications.length > 0 && (
                 <>
                   <span className="profile-label">QUALIFICATIONS</span>
@@ -1935,24 +2000,25 @@ function ProfilePanel({
                   </ul>
                 </>
               )}
-              <button
-                className="primary-button full-width"
-                disabled={busy}
-                onClick={() => {
-                  if (profileOverlay) close();
-                  void send(
-                    `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
-                  );
-                }}
-              >
-                <Search size={16} /> Find matching jobs
-              </button>
-              <p className="profile-footnote">
-                Matches explain the fit, the gaps and the information each
-                listing provides.
-              </p>
             </>
           )}
+        </div>
+      )}
+      {profile && !editing && (
+        <div className="profile-footer">
+          <button
+            className="primary-button full-width"
+            disabled={busy}
+            onClick={() => {
+              if (profileOverlay) close();
+              void send(
+                `Find matching jobs${profile.targetRole ? ` for ${profile.targetRole}` : " for my resume"}`,
+              );
+            }}
+          >
+            <Search size={16} /> Find matching jobs
+          </button>
+          <p className="profile-footnote">Matches explain the fit, the gaps and the available job details.</p>
         </div>
       )}
     </aside>
