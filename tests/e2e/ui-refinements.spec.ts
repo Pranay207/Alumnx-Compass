@@ -52,7 +52,11 @@ for (const [width, height] of [[1440, 900], [1024, 768], [393, 852], [320, 568],
       await fewer.press("Enter");
       await expect(panel.locator(".profile-skills .skill")).toHaveCount(8);
       await expect(panel.getByRole("button", { name: "Show all 70 skills", exact: true })).toHaveAttribute("aria-expanded", "false");
-      await panel.getByRole("button", { name: "Edit", exact: true }).click();
+      const edit = panel.getByRole("button", { name: "Edit", exact: true });
+      const editBounds = await edit.boundingBox();
+      expect(editBounds!.height).toBeGreaterThanOrEqual(44);
+      expect(editBounds!.width).toBeGreaterThanOrEqual(44);
+      await edit.click();
       await expect(panel.getByRole("textbox", { name: "Skills, separated by commas", exact: true })).toHaveValue(conversation.profile!.skills.join(", "));
       await expect(panel.locator(".profile-footer")).toHaveCount(0);
       const save = panel.getByRole("button", { name: "Save profile", exact: true });

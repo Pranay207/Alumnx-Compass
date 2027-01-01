@@ -1387,7 +1387,24 @@ textarea::placeholder {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.profile-edit-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 60px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--green);
+}
+.profile-edit-toggle:hover {
+  background: var(--pale);
 }
 .profile-section-heading h3 {
   font-size: 15px;
@@ -2847,16 +2864,27 @@ textarea::placeholder {
   .profile-empty > small,
   .profile-how > div,
   .profile-ready,
-  .profile-label,
   .profile-footnote,
   .skill,
   .company-name,
-  .match-score,
   .job-meta,
   .job-detail,
   .job-missing,
   .job-link {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .profile-label,
+  .match-score {
     font-size: 12px;
+    color: var(--muted);
+  }
+  .qualification-list {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .profile-form .field-help {
+    font-size: 13px;
     color: var(--muted);
   }
   .job-card h3 {

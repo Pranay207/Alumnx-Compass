@@ -1712,7 +1712,7 @@ function ProfilePanel({
           <div className="profile-section-heading">
             <h3>Career profile</h3>
             <button
-              className="text-link"
+              className="text-link profile-edit-toggle"
               disabled={busy || saving}
               onClick={() => {
                 setProfile(active?.profile ? cleanProfile(active.profile) : null);
