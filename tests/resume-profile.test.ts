@@ -61,3 +61,9 @@ it("does not convert project years or AI-specific inexperience into professional
 it("leaves conflicting fresher and positive work-experience claims unresolved", () => {
   expect(explicitResumeProfile("Fresher.\nExperience: 4 years.").experienceYears).toBeNull();
 });
+it.each([
+  "Personal project experience: 4 years.\nB.Tech, 2022–2026.",
+  "Experience: 4 years (of personal projects).\nB.Tech, 2022–2026.",
+])("does not count explicitly labelled personal-project duration: %s", (text) => {
+  expect(explicitResumeProfile(text).experienceYears).toBeNull();
+});
