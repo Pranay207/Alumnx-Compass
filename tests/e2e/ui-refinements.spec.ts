@@ -23,6 +23,48 @@ function profileConversation(): Conversation {
   };
 }
 
+for (const width of [1440, 1024, 393, 320]) {
+  test.describe(`profile shortcut at ${width}px`, () => {
+    test.use({ viewport: { width, height: 852 }, isMobile: width < 761, hasTouch: width < 761 });
+    test("review my profile reveals the panel and brings the profile back into view", async ({ page }) => {
+      const conversation = profileConversation();
+      conversation.messages.push({ id: "ui-jobs-answer", role: "assistant", text: "Review your profile before choosing a role.", category: "Jobs", usage: [], createdAt: conversation.createdAt });
+      await page.route("**/api/workspace", route => route.fulfill({ json: {
+        conversations: [conversation], status: { ai: true, storage: "supabase", jobs: true, pricing: true },
+      } }));
+      await page.goto("/");
+      const review = page.getByRole("button", { name: "Review my profile", exact: true });
+      await expect(review).toBeVisible();
+      const panel = page.locator(".profile-panel");
+      if (width >= 1200) {
+        await expect(panel).toBeVisible();
+        await panel.locator(".profile-body").evaluate(element => { element.scrollTop = element.scrollHeight; });
+        expect(await panel.locator(".profile-body").evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+        await review.click();
+        await expect.poll(() => panel.locator(".profile-body").evaluate(element => element.scrollTop), { timeout: 3000 }).toBe(0);
+        await expect.poll(() => panel.evaluate(element => element.contains(document.activeElement))).toBe(true);
+        await panel.getByRole("button", { name: "Edit", exact: true }).click();
+        await panel.getByRole("textbox", { name: "Target role", exact: true }).fill("Unsaved profile correction");
+        await review.click();
+        await expect(panel.getByRole("textbox", { name: "Target role", exact: true })).toHaveValue("Unsaved profile correction");
+        await expect.poll(() => panel.locator(".profile-body").evaluate(element => element.scrollTop), { timeout: 3000 }).toBe(0);
+        await panel.getByRole("button", { name: "Close profile", exact: true }).click();
+      }
+      await expect(panel).toHaveCount(0);
+      await review.click();
+      await expect(panel).toBeVisible();
+      await expect.poll(() => panel.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      await expect(panel.locator(".profile-details").getByText("Full-Stack Developer", { exact: true })).toBeInViewport();
+      if (width < 1200) {
+        await expect(panel).toHaveAttribute("role", "dialog");
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+        await expect(review).toBeFocused();
+      }
+    });
+  });
+}
+
 for (const [width, height] of [[1440, 900], [1024, 768], [393, 852], [320, 568], [844, 390], [393, 360]]) {
   test.describe(`career profile at ${width} by ${height}`, () => {
     test.use({ viewport: { width, height }, isMobile: width < 761 || height < 500, hasTouch: width < 761 || height < 500 });

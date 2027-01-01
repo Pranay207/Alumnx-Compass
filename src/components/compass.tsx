@@ -108,6 +108,9 @@ type State = {
   profileOverlay: boolean;
   profileOpen: boolean;
   setProfileOpen: (value: boolean) => void;
+  revealProfile: () => void;
+  profileRevealRequested: boolean;
+  acknowledgeProfileReveal: () => void;
   error: string;
   setError: (value: string) => void;
   select: (id: string | null) => void;
@@ -166,6 +169,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [error, setError] = useState("");
   const [setup, setSetup] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileRevealRequested, setProfileRevealRequested] = useState(false);
+  const revealProfile = useCallback(() => {
+    setProfileOpen(true);
+    setProfileRevealRequested(true);
+  }, []);
+  const acknowledgeProfileReveal = useCallback(() => setProfileRevealRequested(false), []);
+  useEffect(() => {
+    if (!profileOpen) setProfileRevealRequested(false);
+  }, [profileOpen]);
   const [progress, setProgress] = useState("");
   const [failedRequest, setFailedRequest] = useState<PendingRequest | null>(null);
   const busyRef = useRef(false);
@@ -460,6 +472,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         profileOverlay,
         profileOpen,
         setProfileOpen,
+        revealProfile,
+        profileRevealRequested,
+        acknowledgeProfileReveal,
         error,
         setError,
         select,
@@ -504,6 +519,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     profileOverlay,
     profileOpen,
     setProfileOpen,
+    revealProfile,
     removeConversation,
   } = useWorkspace();
   const pathname = usePathname(),
@@ -781,7 +797,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!isAnalytics && (
               <button
                 className="profile-trigger"
-                onClick={() => setProfileOpen(!profileOpen)}
+                onClick={() => profileOpen ? setProfileOpen(false) : revealProfile()}
                 aria-label="Toggle career profile"
                 aria-controls="career-profile"
                 aria-expanded={profileOpen}
@@ -943,7 +959,7 @@ function Modal({
 }
 export function ChatView() {
   const {
-    active, data, busy, loading, send, upload, mobile, profileOverlay, profileOpen, setProfileOpen,
+    active, data, busy, loading, send, upload, mobile, profileOverlay, profileOpen, setProfileOpen, revealProfile,
     progress, failedRequest, retryRequest,
   } = useWorkspace();
   const [draft, setDraft] = useState(""),
@@ -1127,7 +1143,7 @@ export function ChatView() {
           {active?.profile && (
             <button
               className="profile-context"
-              onClick={() => setProfileOpen(true)}
+              onClick={revealProfile}
             >
               <FileText size={14} />
               <span>Career profile ready</span>
@@ -1215,7 +1231,7 @@ export function ChatView() {
           const selected = e.target.files?.[0];
           if (selected)
             void upload(selected).then((succeeded) => {
-              if (succeeded && file.current?.isConnected) setProfileOpen(true);
+              if (succeeded && file.current?.isConnected) revealProfile();
             });
           e.target.value = "";
         }}
@@ -1313,7 +1329,7 @@ function MessageBubble({
   onUpload: () => void;
   onJobSearch: () => void;
 }) {
-  const { feedback, removeAttachment, setError, busy, active, send, setProfileOpen, retryAnswer } = useWorkspace();
+  const { feedback, removeAttachment, setError, busy, active, send, revealProfile, retryAnswer } = useWorkspace();
   const [usageOpen, setUsageOpen] = useState(false),
     [copied, setCopied] = useState(false);
   const user = message.role === "user",
@@ -1553,7 +1569,7 @@ function MessageBubble({
         {!user && latest && !message.error && !message.preview && !busy && (
           <div className="follow-up-actions" aria-label="Suggested next steps">
             {message.category === "Jobs" ? <>
-              <button onClick={active?.profile ? () => setProfileOpen(true) : onUpload}>
+              <button onClick={active?.profile ? revealProfile : onUpload}>
                 {active?.profile ? "Review my profile" : "Add a resume"}<ArrowRight size={13} />
               </button>
               <button onClick={onJobSearch}>Search another role<ArrowRight size={13} /></button>
@@ -1662,9 +1678,16 @@ function ProfilePanel({
   close: () => void;
   onUpload: () => void;
 }) {
-  const { active, saveProfile, send, busy, setError, profileOverlay } = useWorkspace();
+  const { active, saveProfile, send, busy, setError, profileOverlay, profileRevealRequested, acknowledgeProfileReveal } = useWorkspace();
   const panel = useRef<HTMLElement>(null);
   useOverlayFocus(profileOverlay, panel, close);
+  useLayoutEffect(() => {
+    if (!profileRevealRequested || !panel.current) return;
+    const body = panel.current.querySelector<HTMLElement>(".profile-body, .profile-empty");
+    if (body) body.scrollTop = 0;
+    if (!profileOverlay) panel.current.focus({ preventScroll: true });
+    acknowledgeProfileReveal();
+  }, [profileRevealRequested, profileOverlay, acknowledgeProfileReveal]);
   const [editing, setEditing] = useState(false),
     [saving, setSaving] = useState(false);
   const [skillsExpanded, setSkillsExpanded] = useState(false);
@@ -1684,7 +1707,7 @@ function ProfilePanel({
       role={profileOverlay ? "dialog" : undefined}
       aria-label="Career profile"
       aria-modal={profileOverlay ? true : undefined}
-      tabIndex={profileOverlay ? -1 : undefined}
+      tabIndex={-1}
     >
       <div className="profile-heading">
         <span>Your career compass</span>
