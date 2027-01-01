@@ -102,6 +102,8 @@ flowchart TD
   Retrieval --> Gemini[Gemini grounded answer with source IDs]
   Router -->|Resume upload| Parse[Private PDF or DOCX text extraction]
   Parse --> Profile[Gemini profile extraction and user review]
+  Profile -->|Current profile| Gemini
+  History -->|Memory and recent chat| Gemini
   Router -->|Job search| MCP[Alumnx keyword or resume search]
   Profile --> MCP
   MCP --> Details[Matching original listing metadata]
@@ -122,13 +124,19 @@ The system instructions are in `src/lib/server/agent.ts` and `src/lib/server/res
 
 If memory summarisation fails, explicit user statements remain available as labelled transcript memory. If resume analysis fails, a labelled conservative text extraction offers only explicit facts for correction. A timed-out answer shows a brief retry message with any relevant source passages available to open. Failed model calls retain their usage record; no hidden model retries or provider substitutions occur.
 
+Program and career guidance uses the current saved profile alongside conversation memory. Corrected profile fields take precedence over older memory; unknown experience stays unknown. Program comparisons use the complete knowledge document and render as tables on wider screens and labelled cards on phones. Suggested next steps depend on the answer and whether a career profile is available.
+
+Upload progress follows the actual preparation, transfer and analysis requests. Chat progress identifies an answer or job search without inventing percentages. After a lost connection, **Retry request** reuses the original request ID and retrieves its saved result. **Retry answer** starts an explicit new attempt only for the latest failed answer, keeps the original user question, and retains previous attempts and usage. A completed successful answer cannot be retried through this endpoint.
+
 ## Job matching
 
 The live portal uses `keyword` / `topN` for keyword searches and `resumeText` / `topN` for resume searches. Compass sends extracted resume text and the user-confirmed profile, supports the portal's Markdown and JSON results, and preserves every original job URL.
 
 A matching public Alumnx listing can supply employer and skill metadata. This lookup sends no MCP credentials, follows no redirects, and accepts only matching `JobPosting` metadata from `https://alumnx.com/jobs/...`. Public details are cached for ten minutes. If the listing is unavailable, the MCP result remains usable. Missing metadata and past listed deadlines are shown explicitly.
 
-Resume ranking weights known skills at 50, experience at 25, target role at 15, and confirmed location/work-mode fit at 10. Missing criteria are excluded from the denominator. Explicit experience ranges penalise both insufficient experience and an overqualified profile. Unknown city or work-mode details remain uncertain. These scores compare known criteria; they are not hiring probabilities. Keyword-only results do not display a personal fit score.
+Resume ranking weights known skills at 50, experience at 25, target role at 15, and confirmed city and work-mode fit at 5 each. Repeated skill aliases count once. Explicit location and work-mode conflicts are filtered first; unknown details remain visible as missing evidence.
+
+The weighted score uses available criteria and then applies conservative caps. Experience below the listed minimum caps fit at 74, 64 or 49 depending on the shortfall; experience above an explicit maximum caps it at 69. A different role caps it at 59. Evidence coverage of 25% or less caps fit at 64, under 60% at 79, and under 90% at 89. The lowest applicable cap wins. Job cards explain experience concerns, skill matches, role alignment, preferences and the available evidence. These comparison scores are not hiring probabilities. Keyword-only visitors without a saved profile receive listings without personal fit scores or skill gaps.
 
 ## Cost accounting
 
@@ -154,7 +162,7 @@ pnpm build
 node scripts/check-release.mjs
 ```
 
-Browser regressions run on a separate credential-free server at port 3001 and use Microsoft Edge. Install Edge before running `pnpm test:e2e`. The tests cover source previews, persistence, feedback, mobile navigation and focus, typing in a reduced-height viewport, duplicate-request protection, session isolation, resume correction and deletion, concurrent edits, response ordering and partial usage displays. They do not make paid model calls.
+Browser regressions run on a separate credential-free server at port 3001 and use Microsoft Edge. Install Edge before running `pnpm test:e2e`. The tests cover source previews, persistence, feedback, mobile navigation and focus, typing in a reduced-height viewport, comparison tables and cards, lost-response recovery, explicit retries, duplicate-request protection, session isolation, resume correction and deletion, concurrent edits, response ordering and partial usage displays. They do not make paid model calls.
 
 With the configured app running on port 3000:
 

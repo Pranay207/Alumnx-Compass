@@ -42,7 +42,8 @@ export async function retrieveKnowledge(
   db: SupabaseClient | null,
   usage: Usage[],
 ): Promise<RetrievalResult> {
-  if (/compare|all programs|everything|overview/i.test(query))
+  if (/compare|all programs|everything|overview/i.test(query) ||
+    (/\b(?:programs?|accelerator|mentorship)\b/i.test(query) && /\b(?:choose|best|fits?|recommend|suited)\b/i.test(query)))
     return { sources, method: "full-document" };
   let fallback = db ? "index_not_ready" : "local_search";
   if (db) {

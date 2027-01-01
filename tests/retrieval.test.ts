@@ -75,6 +75,12 @@ beforeEach(() => {
     tokenCounts: [10],
   });
 });
+it("uses all program evidence for a personalised choice rather than retrieving only one plan", async () => {
+  const result = await retrieveKnowledge("Which Alumnx program best fits my saved career profile?", sources, "", database(), []);
+  expect(result.method).toBe("full-document");
+  expect(result.sources).toEqual(sources);
+  expect(embedTexts).not.toHaveBeenCalled();
+});
 it("does not spend embedding tokens until the current index is installed", async () => {
   const result = await retrieveKnowledge(
     "program fees",

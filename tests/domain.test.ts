@@ -31,6 +31,50 @@ const job: Job = {
   missing: [],
 };
 describe("job matching", () => {
+  it("does not let identical skills hide a large experience shortfall", () => {
+    const result = rankJobs([{ ...job, experienceYears: 5 }], {
+      ...emptyProfile, skills: ["Python", "SQL"], experienceYears: 1,
+      targetRole: "AI Engineer", location: "Hyderabad", workMode: "Hybrid",
+    })[0];
+    expect(result.score).toBeLessThan(50);
+    expect(result.fit?.experience).toBe("below");
+    expect(result.fit?.caveats.join(" ")).toContain("1 year in your profile; 5 years required");
+    expect(result.fit?.reasons.join(" ")).toContain("2 of 2 listed skills");
+  });
+  it("ranks a suitable experience range above an otherwise identical senior opening", () => {
+    const results = rankJobs([
+      { ...job, id: "senior", url: job.url + "-senior", experienceYears: 5 },
+      { ...job, experienceYears: 0, experienceMaxYears: 2 },
+    ], { ...emptyProfile, skills: ["Python", "SQL"], experienceYears: 1, targetRole: "AI Engineer" });
+    expect(results[0].id).toBe("one");
+    expect(results[0].fit?.experience).toBe("meets");
+  });
+  it("keeps unknown experience unknown, without calling it zero or a skill gap", () => {
+    const result = rankJobs([job], { ...emptyProfile, targetRole: "AI Engineer" })[0];
+    expect(result.score).toBeLessThan(80);
+    expect(result.fit?.experience).toBe("unknown");
+    expect(result.missing).toContain("Your experience");
+    expect(result.gaps).toEqual([]);
+  });
+  it("caps sparse evidence and distinguishes roles that only share the word engineer", () => {
+    const sparse = rankJobs([{ ...job, skills: [], experienceYears: null }], { ...emptyProfile, targetRole: "AI Engineer" })[0];
+    expect(sparse.score).toBeLessThan(65);
+    expect(sparse.fit?.coverage).toBe(15);
+    const other = rankJobs([{ ...job, title: "Civil Engineer" }], {
+      ...emptyProfile, skills: ["Python", "SQL"], experienceYears: 2, targetRole: "AI Engineer",
+    })[0];
+    expect(other.score).toBeLessThan(60);
+    expect(other.fit?.caveats.join(" ")).toContain("differs from your target role");
+  });
+  it("recognises zero years, repeated skill aliases, and a city followed by a country", () => {
+    const result = rankJobs([{ ...job, skills: ["JS", "JavaScript", "Python"], experienceYears: 0, experienceMaxYears: 1 }], {
+      ...emptyProfile, skills: ["JavaScript", "Python", "python"], experienceYears: 0,
+      targetRole: "AI Engineer", location: "Hyderabad, India", workMode: "Hybrid",
+    })[0];
+    expect(result.score).toBe(100);
+    expect(result.matched).toEqual(["JS", "Python"]);
+    expect(result.fit?.experience).toBe("meets");
+  });
   it("keeps a country-only location uncertain and lowers fit outside an explicit experience range", () => {
     const results = rankJobs(
       [

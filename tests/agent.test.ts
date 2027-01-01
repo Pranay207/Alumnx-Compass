@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Conversation, Source, Usage } from "../src/lib/types";
+import { emptyProfile, type Conversation, type Source, type Usage } from "../src/lib/types";
 vi.mock("server-only", () => ({}));
 vi.mock("../src/lib/server/ai", () => ({ generate: vi.fn() }));
 vi.mock("../src/lib/server/jobs", () => ({ searchJobs: vi.fn() }));
@@ -66,6 +66,27 @@ it("rejects fabricated citation IDs instead of returning unsupported references"
   expect(answer.error).toBe(true);
   expect(answer.sources).toBeUndefined();
   expect(answer.text).not.toContain("Invented answer");
+});
+it("supplies the current corrected profile for program advice, without inventing unknown experience", async () => {
+  const value = conversation();
+  value.profile = { ...emptyProfile, skills: ["Python", "Python"], targetRole: "AI Engineer", location: "Hyderabad" };
+  value.summary = "Earlier, the user targeted Frontend Developer.";
+  await reply(value, "Which Alumnx program fits my profile?");
+  const call = vi.mocked(generate).mock.calls.find((call) => call[0] === "Answer generation")!;
+  const payload = JSON.parse(call[2]);
+  expect(payload.savedProfile).toMatchObject({ skills: ["Python"], experienceYears: null, targetRole: "AI Engineer" });
+  expect(call[1]).toContain("prefer them over older conflicting memory");
+  expect(call[1]).toContain("Null experience means unknown");
+  expect(call[1]).toContain("one row per program");
+  expect(payload.knowledge).toEqual([source]);
+});
+it("includes saved profile corrections when recalling personal facts after older memory exists", async () => {
+  const value = conversation();
+  value.summary = "The user previously had 1 year of experience.";
+  value.profile = { ...emptyProfile, experienceYears: 3, targetRole: "AI Engineer" };
+  await reply(value, "Recall my experience and target role");
+  const call = vi.mocked(generate).mock.calls.find((call) => call[0] === "Answer generation")!;
+  expect(JSON.parse(call[2]).savedProfile.experienceYears).toBe(3);
 });
 it("keeps canonical evidence available when generation times out and preserves failed usage", async () => {
   vi.mocked(generate).mockImplementationOnce(

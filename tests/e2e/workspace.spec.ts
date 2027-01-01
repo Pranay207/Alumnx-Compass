@@ -141,7 +141,7 @@ test("resumes can be reviewed and corrected; deleting an older upload preserves 
       path.join(process.cwd(), "tests/fixtures/synthetic-resume.pdf"),
     );
   await expect(
-    page.getByText("Your profile is ready", { exact: true }),
+    page.getByText("Profile saved · Review for accuracy", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("synthetic-resume.pdf", { exact: true }),
@@ -153,7 +153,7 @@ test("resumes can be reviewed and corrected; deleting an older upload preserves 
     .fill("B.Tech in Computer Science");
   await page.getByLabel("Target role", { exact: true }).fill("AI Engineer");
   await page.getByRole("button", { name: "Save profile", exact: true }).click();
-  await expect(page.locator(".qualification-text")).toContainText(
+  await expect(page.locator(".qualification-list")).toContainText(
     "Computer Science",
   );
   await page
@@ -172,13 +172,13 @@ test("resumes can be reviewed and corrected; deleting an older upload preserves 
     page.getByText("synthetic-resume.pdf", { exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByText("Your profile is ready", { exact: true }),
+    page.getByText("Profile saved · Review for accuracy", { exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Delete uploaded resume", exact: true })
     .click();
   await expect(
-    page.getByText("Your profile is ready", { exact: true }),
+    page.getByText("Profile saved · Review for accuracy", { exact: true }),
   ).toHaveCount(0);
 });
 

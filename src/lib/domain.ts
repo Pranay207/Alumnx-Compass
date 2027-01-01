@@ -129,6 +129,29 @@ function skill(value: string) {
   const key = value.toLowerCase().trim();
   return aliases[key] ?? key;
 }
+function years(value: number) { return `${value} year${value === 1 ? "" : "s"}`; }
+export function uniqueSkills(values: string[]) {
+  const seen = new Set<string>();
+  return values.map((value) => value.trim()).filter((value) => {
+    const key = skill(value);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+function locationMatches(preferred: string, listed: string) {
+  const city = preferred.toLowerCase().split(",")[0].trim();
+  return Boolean(city && listed.toLowerCase().includes(city));
+}
+function roleTerms(value: string) {
+  const terms = words(value.toLowerCase()
+    .replace(/full[ -]?stack/g, "fullstack")
+    .replace(/front[ -]?end/g, "frontend")
+    .replace(/back[ -]?end/g, "backend"))
+    .filter((term) => !/^(senior|junior|entry|level|intern|internship|lead|principal|staff|sr|jr|ii|iii)$/.test(term));
+  const specific = terms.filter((term) => !/^(engineer|developer|software)$/.test(term));
+  return specific.length ? specific : terms;
+}
 function broadLocation(value: string) {
   return /^(?:india|united states|usa|uk|united kingdom|worldwide|anywhere|remote)$/i.test(
     value.trim(),
@@ -152,7 +175,7 @@ export function rankJobs(jobs: Job[], profile: Profile) {
         profile.location &&
         job.location &&
         !broadLocation(job.location) &&
-        !job.location.toLowerCase().includes(profile.location.toLowerCase()) &&
+        !locationMatches(profile.location, job.location) &&
         !job.workMode.toLowerCase().includes("remote")
       )
         return false;
@@ -160,64 +183,85 @@ export function rankJobs(jobs: Job[], profile: Profile) {
     })
     .map((job) => {
       const known = new Set(profile.skills.map(skill));
-      const matched = job.skills.filter((s) => known.has(skill(s)));
-      const gaps = job.skills.filter((s) => !known.has(skill(s)));
+      const required = uniqueSkills(job.skills);
+      const matched = required.filter((s) => known.has(skill(s)));
+      const gaps = profile.skills.length ? required.filter((s) => !known.has(skill(s))) : [];
       const criteria: { weight: number; value: number }[] = [];
       const missing: string[] = [];
-      if (job.skills.length && profile.skills.length)
+      const reasons: string[] = [], caveats: string[] = [];
+      let experience: NonNullable<Job["fit"]>["experience"] = "unknown";
+      let ceiling = 100;
+      if (required.length && profile.skills.length) {
         criteria.push({
           weight: 50,
-          value: matched.length / job.skills.length,
+          value: matched.length / required.length,
         });
-      else if (!job.skills.length) missing.push("Required skills");
-      if (job.experienceYears !== null && profile.experienceYears !== null)
+        reasons.push(`${matched.length} of ${required.length} listed skills match your profile.`);
+      } else if (!required.length) missing.push("Required skills");
+      else missing.push("Your skills");
+      if (job.experienceYears !== null && profile.experienceYears !== null) {
+        const minimum = job.experienceYears, actual = profile.experienceYears;
+        const maximum = job.experienceMaxYears;
+        const below = actual < minimum;
+        const above = maximum !== undefined && maximum !== null && actual > maximum;
+        experience = below ? "below" : above ? "above" : "meets";
         criteria.push({
           weight: 25,
-          value: Math.min(
-            1,
-            job.experienceMaxYears !== undefined &&
-              job.experienceMaxYears !== null &&
-              profile.experienceYears > job.experienceMaxYears
-              ? (job.experienceMaxYears + 1) / (profile.experienceYears + 1)
-              : (profile.experienceYears + 1) / (job.experienceYears + 1),
-          ),
+          value: below ? actual / minimum : above ? maximum! / actual : 1,
         });
+        if (below) {
+          const gap = minimum - actual;
+          ceiling = Math.min(ceiling, gap >= 3 || actual / minimum < 0.5 ? 49 : gap >= 1 ? 64 : 74);
+          caveats.push(`Below the listed minimum: ${years(actual)} in your profile; ${years(minimum)} required.`);
+        } else if (above) {
+          ceiling = Math.min(ceiling, 69);
+          caveats.push(`Above the listed range: ${years(actual)} in your profile; maximum ${years(maximum!)} listed. Check the role's seniority.`);
+        } else reasons.push(`Your ${years(actual)} of experience meet the listed requirement.`);
+      }
       else if (job.experienceYears === null)
         missing.push("Experience requirements");
+      else missing.push("Your experience");
       if (profile.targetRole && job.title) {
-        const target = words(profile.targetRole);
-        if (target.length)
+        const target = roleTerms(profile.targetRole), title = roleTerms(job.title);
+        if (target.length) {
+          const overlap = target.filter((term) => title.includes(term)).length / target.length;
           criteria.push({
             weight: 15,
-            value:
-              target.filter((w) => job.title.toLowerCase().includes(w)).length /
-              target.length,
+            value: overlap,
           });
+          if (overlap === 1) reasons.push(`The title aligns with your target role: ${profile.targetRole}.`);
+          else {
+            caveats.push(`The title ${overlap ? "partly aligns with" : "differs from"} your target role: ${profile.targetRole}.`);
+            if (!overlap) ceiling = Math.min(ceiling, 59);
+          }
+        }
+      } else if (!profile.targetRole) missing.push("Your target role");
+      if (profile.location && job.location && !broadLocation(job.location) && locationMatches(profile.location, job.location)) {
+        criteria.push({ weight: 5, value: 1 });
+        reasons.push(`The listed location matches ${profile.location}.`);
       }
-      if (
-        (profile.location &&
-          job.location
-            .toLowerCase()
-            .includes(profile.location.toLowerCase())) ||
-        (profile.workMode && job.workMode)
-      )
-        criteria.push({ weight: 10, value: 1 });
+      if (profile.workMode && job.workMode) {
+        criteria.push({ weight: 5, value: 1 });
+        reasons.push(`The listed work mode matches ${profile.workMode}.`);
+      }
       if (!job.location) missing.push("Location");
       else if (profile.location && broadLocation(job.location))
         missing.push("Specific work location");
       if (!job.workMode) missing.push("Work mode");
       const weight = criteria.reduce((sum, c) => sum + c.weight, 0);
+      ceiling = Math.min(ceiling, weight <= 25 ? 64 : weight < 60 ? 79 : weight < 90 ? 89 : 100);
       return {
         ...job,
         matched,
         gaps,
         missing,
+        fit: { coverage: weight, experience, reasons, caveats },
         score: weight
-          ? Math.round(
+          ? Math.min(ceiling, Math.round(
               (criteria.reduce((sum, c) => sum + c.weight * c.value, 0) /
                 weight) *
                 100,
-            )
+            ))
           : null,
       };
     })

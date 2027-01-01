@@ -44,6 +44,12 @@ export type Job = {
   matched: string[];
   gaps: string[];
   missing: string[];
+  fit?: {
+    coverage: number;
+    experience: "meets" | "below" | "above" | "unknown";
+    reasons: string[];
+    caveats: string[];
+  };
 };
 export type Message = {
   id: string;
@@ -59,6 +65,9 @@ export type Message = {
   attachment?: { id: string; name: string };
   preview?: boolean;
   error?: boolean;
+  requestId?: string;
+  replyTo?: string;
+  jobSearch?: JobSearch;
   retrieval?: {
     method: "hybrid" | "keyword" | "full-document";
     chunks: number;
@@ -92,6 +101,10 @@ export type Run = {
   expiresAt: string;
   result?: Message;
   error?: string;
+  userMessageId?: string;
+  question?: string;
+  jobSearch?: JobSearch;
+  retryOf?: string;
 };
 export const emptyProfile: Profile = {
   skills: [],

@@ -13,7 +13,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import ReactMarkdown from "react-markdown";
+import { AnswerMarkdown } from "./answer-markdown";
 import {
   Compass,
   MessageSquare,
@@ -48,6 +48,7 @@ import {
   Copy,
   Info,
   UserRound,
+  RotateCcw,
 } from "lucide-react";
 import {
   BarChart,
@@ -70,8 +71,11 @@ import type {
   Usage,
   Workspace,
   JobSearch,
+  Run,
 } from "@/lib/types";
-import { sumUsage } from "@/lib/domain";
+import { isJobRequest, sumUsage } from "@/lib/domain";
+import { canRetryAnswer } from "@/lib/conversation";
+import { cleanProfile } from "@/lib/profile";
 import { formatUsd as money } from "@/lib/pricing";
 import { analytics, conversationsInPeriod } from "@/lib/analytics";
 import {
@@ -82,12 +86,24 @@ import {
 import { SourcePassage } from "./source-passage";
 import { sourceDocument, sourceTitle } from "@/lib/source-preview";
 
+type PendingRequest = {
+  id: string;
+  conversationId: string;
+  text: string;
+  jobSearch?: JobSearch;
+  retryOf?: string;
+  terminal?: boolean;
+};
 type State = {
   data: Workspace | null;
   active: Conversation | undefined;
   activeId: string | null;
   loading: boolean;
   busy: boolean;
+  progress: string;
+  failedRequest: PendingRequest | null;
+  retryRequest: () => Promise<void>;
+  retryAnswer: (message: Message) => Promise<void>;
   mobile: boolean;
   profileOverlay: boolean;
   profileOpen: boolean;
@@ -95,7 +111,7 @@ type State = {
   error: string;
   setError: (value: string) => void;
   select: (id: string | null) => void;
-  send: (text: string, jobSearch?: JobSearch) => Promise<void>;
+  send: (text: string, jobSearch?: JobSearch) => Promise<boolean>;
   upload: (file: File) => Promise<boolean>;
   update: (value: Conversation) => void;
   feedback: (id: string, rating: Rating) => Promise<void>;
@@ -136,6 +152,10 @@ async function request<T>(
   return data;
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function cleanWorkspace(value: Workspace): Workspace {
+  return { ...value, conversations: value.conversations.map((conversation) => conversation.profile
+    ? { ...conversation, profile: cleanProfile(conversation.profile) } : conversation) };
+}
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const mobile = useMobileLayout();
   const profileOverlay = useProfileOverlay();
@@ -146,6 +166,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [error, setError] = useState("");
   const [setup, setSetup] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [failedRequest, setFailedRequest] = useState<PendingRequest | null>(null);
+  const busyRef = useRef(false);
   const active = data?.conversations.find((c) => c.id === activeId);
   function select(id: string | null) {
     setActiveId(id);
@@ -153,6 +176,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem("compass-active");
   }
   function update(value: Conversation) {
+    if (value.profile) value = { ...value, profile: cleanProfile(value.profile) };
     setData((previous) => {
       if (!previous) return previous;
       const existing = previous.conversations.find((c) => c.id === value.id);
@@ -175,7 +199,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     request<Workspace>("/api/workspace", undefined, "GET")
       .then((value) => {
         if (cancelled) return;
-        setData(value);
+        setData(cleanWorkspace(value));
         const saved = localStorage.getItem("compass-active");
         if (saved && value.conversations.some((c) => c.id === saved))
           setActiveId(saved);
@@ -199,105 +223,112 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     select(value.id);
     return value;
   }
-  async function send(text: string, jobSearch?: JobSearch) {
-    if (busy || !text.trim()) return;
+  async function perform(pending: PendingRequest, recoverOnly = false) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
+    setFailedRequest(null);
     setError("");
+    setProgress(recoverOnly ? "Checking your saved response…" : pending.jobSearch || isJobRequest(pending.text)
+      ? "Searching the Alumnx job portal…" : "Preparing your answer…");
+    localStorage.setItem("compass-pending", JSON.stringify(pending));
     try {
-      const value = await ensureConversation(),
-        requestId = crypto.randomUUID();
-      update({
-        ...value,
-        messages: [
-          ...value.messages,
-          {
-            id: requestId,
-            role: "user",
-            text,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      });
-      localStorage.setItem(
-        "compass-pending",
-        JSON.stringify({ id: requestId, conversationId: value.id }),
-      );
-      const result = await request<{
-        conversation: Conversation;
-        run: { status: string };
-      }>("/api/chat", {
-        conversationId: value.id,
-        requestId,
-        message: text,
-        jobSearch,
-      });
-      if (result.run.status === "running") {
-        for (let attempt = 0; attempt < 45; attempt++) {
-          await wait(2000);
-          const recovered = await request<{
-            conversation: Conversation;
-            run: { status: string };
-          }>("/api/runs/" + requestId, undefined, "GET");
-          if (recovered.run.status !== "running") {
-            update(recovered.conversation);
-            localStorage.removeItem("compass-pending");
-            return;
-          }
-        }
-        throw new Error(
-          "This reply is taking longer than expected. Refresh to check its saved status.",
-        );
+      type Result = { conversation: Conversation; run: Run };
+      let result = recoverOnly
+        ? await request<Result>("/api/runs/" + pending.id, undefined, "GET")
+        : await request<Result>("/api/chat", {
+          conversationId: pending.conversationId, requestId: pending.id,
+          message: pending.text, jobSearch: pending.jobSearch, retryOf: pending.retryOf,
+        });
+      for (let attempt = 0; result.run.status === "running" && attempt < 45; attempt++) {
+        setProgress("Waiting for the saved response…");
+        await wait(2000);
+        result = await request<Result>("/api/runs/" + pending.id, undefined, "GET");
+      }
+      if (result.run.result && !result.conversation.messages.some((message) => message.id === result.run.result!.id)) {
+        result = await request<Result>("/api/chat", {
+          conversationId: pending.conversationId, requestId: pending.id,
+          message: pending.text, jobSearch: pending.jobSearch, retryOf: pending.retryOf,
+        });
       }
       update(result.conversation);
+      if (result.run.status === "running")
+        throw new Error("The response is still being saved. Retry request to check it without sending another question.");
+      if (result.run.status === "error" && !result.run.result) {
+        pending.terminal = true;
+        throw new Error(result.run.error ?? "This request could not finish. You can retry it.");
+      }
       localStorage.removeItem("compass-pending");
     } catch (error) {
+      setFailedRequest(pending);
+      localStorage.setItem("compass-pending", JSON.stringify(pending));
       setError((error as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
+      setProgress("");
     }
+  }
+  async function send(text: string, jobSearch?: JobSearch) {
+    if (busyRef.current || !text.trim()) return false;
+    if (failedRequest?.conversationId === activeId) {
+      setError("Use Retry request below to recover your previous question first.");
+      return false;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setProgress("Preparing your conversation…");
+    try {
+      const value = await ensureConversation(), requestId = crypto.randomUUID();
+      update({ ...value, messages: [...value.messages, {
+        id: requestId, requestId, role: "user", text: text.trim(),
+        createdAt: new Date().toISOString(), ...(jobSearch ? { jobSearch } : {}),
+      }] });
+      busyRef.current = false;
+      await perform({ id: requestId, conversationId: value.id, text: text.trim(), jobSearch });
+      return true;
+    } catch (error) {
+      busyRef.current = false;
+      setBusy(false);
+      setProgress("");
+      setError((error as Error).message);
+      return false;
+    }
+  }
+  async function retryRequest() {
+    if (!failedRequest || busyRef.current) return;
+    await perform(failedRequest.terminal ? {
+      ...failedRequest, id: crypto.randomUUID(), retryOf: failedRequest.id, terminal: false,
+    } : failedRequest);
+  }
+  async function retryAnswer(message: Message) {
+    if (!active || !canRetryAnswer(message) || busyRef.current || active.messages.at(-1)?.id !== message.id) return;
+    const question = active.messages.find((item) => item.id === message.replyTo && item.role === "user");
+    if (!question) return;
+    await perform({ id: crypto.randomUUID(), conversationId: active.id, text: question.text,
+      jobSearch: question.jobSearch, retryOf: message.requestId });
   }
   useEffect(() => {
     if (loading || !data) return;
     const pending = localStorage.getItem("compass-pending");
     if (!pending) return;
-    let stop = false;
-    const recover = async () => {
-      try {
-        const { id } = JSON.parse(pending);
-        for (let attempt = 0; attempt < 45 && !stop; attempt++) {
-          const result = await request<{
-            conversation: Conversation;
-            run: { status: string; expiresAt: string };
-          }>("/api/runs/" + id, undefined, "GET");
-          if (stop) return;
-          update(result.conversation);
-          if (
-            result.run.status !== "running" ||
-            result.run.expiresAt < new Date().toISOString()
-          ) {
-            localStorage.removeItem("compass-pending");
-            return;
-          }
-          await wait(2000);
-        }
-      } catch {
-        localStorage.removeItem("compass-pending");
-      }
-    };
-    void recover();
-    return () => {
-      stop = true;
-    };
+    try {
+      const saved = JSON.parse(pending) as PendingRequest;
+      if (saved.text) void perform(saved, true);
+      else localStorage.removeItem("compass-pending");
+    } catch { localStorage.removeItem("compass-pending"); }
     // Recovery runs once after the workspace loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
   async function upload(file: File) {
-    if (busy) return false;
+    if (busyRef.current) return false;
     if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
       setError("Choose a PDF or DOCX resume smaller than 5 MB.");
       return false;
     }
     setBusy(true);
+    busyRef.current = true;
+    setProgress("Preparing your private upload…");
     setError("");
     let pendingAttachment: string | null = null;
     try {
@@ -309,6 +340,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           { name: file.name, size: file.size },
         );
         pendingAttachment = signed.id;
+        setProgress("Uploading your resume…");
         const sent = await fetch(signed.signedUrl, {
           method: "PUT",
           headers: {
@@ -323,11 +355,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           throw new Error(
             "The resume could not be uploaded. Please try again.",
           );
+        setProgress("Reading your resume and extracting your profile…");
         result = await request<Conversation>("/api/resume", {
           conversationId: value.id,
           attachmentId: signed.id,
         });
       } else {
+        setProgress("Uploading and reviewing your resume…");
         const form = new FormData();
         form.set("file", file);
         form.set("conversationId", value.id);
@@ -350,7 +384,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
       }
       try {
-        setData(await request<Workspace>("/api/workspace", undefined, "GET"));
+        setData(cleanWorkspace(await request<Workspace>("/api/workspace", undefined, "GET")));
       } catch {
         /* Retain the loaded history. */
       }
@@ -362,7 +396,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       );
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
+      setProgress("");
     }
   }
   async function feedback(id: string, rating: Rating) {
@@ -395,13 +431,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       undefined,
       "GET",
     );
-    setData(refreshed);
+    setData(cleanWorkspace(refreshed));
   }
   async function removeConversation(id: string) {
     if (busy) throw new Error("Wait for the current reply to finish.");
     await request("/api/conversations/" + encodeURIComponent(id), undefined, "DELETE");
     const refreshed = await request<Workspace>("/api/workspace", undefined, "GET");
-    setData(refreshed);
+    setData(cleanWorkspace(refreshed));
     if (activeId === id) {
       select(null);
       setProfileOpen(false);
@@ -416,6 +452,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         activeId,
         loading,
         busy,
+        progress,
+        failedRequest,
+        retryRequest,
+        retryAnswer,
         mobile,
         profileOverlay,
         profileOpen,
@@ -904,6 +944,7 @@ function Modal({
 export function ChatView() {
   const {
     active, data, busy, loading, send, upload, mobile, profileOverlay, profileOpen, setProfileOpen,
+    progress, failedRequest, retryRequest,
   } = useWorkspace();
   const [draft, setDraft] = useState(""),
     [source, setSource] = useState<Source | null>(null),
@@ -946,7 +987,8 @@ export function ChatView() {
   async function submit(value = draft, jobSearch?: JobSearch) {
     if (!value.trim() || busy || loading) return;
     setDraft("");
-    await send(value, jobSearch);
+    const accepted = await send(value, jobSearch);
+    if (!accepted) setDraft((current) => current || value);
   }
   const starters = [
     {
@@ -1041,6 +1083,9 @@ export function ChatView() {
                   key={message.id}
                   message={message}
                   onSource={setSource}
+                  latest={active!.messages.at(-1)?.id === message.id}
+                  onUpload={() => file.current?.click()}
+                  onJobSearch={starters[2].action}
                 />
               ))}
               {busy && (
@@ -1048,15 +1093,10 @@ export function ChatView() {
                   <div className="small-agent">
                     <Compass size={15} />
                   </div>
-                  <div className="thinking-bubble">
+                  <div className="thinking-bubble" aria-hidden="true">
                     <span />
                     <span />
                     <span />
-                    <small>
-                      {active?.profile
-                        ? "Finding the right next step…"
-                        : "Looking into it…"}
-                    </small>
                   </div>
                 </div>
               )}
@@ -1065,6 +1105,18 @@ export function ChatView() {
           )}
         </div>
         <div className="composer-section">
+          {busy && (
+            <div className="operation-status" role="status">
+              <Loader2 size={15} className="spin" aria-hidden="true" />
+              <span>{progress || "Working on your request…"}</span>
+            </div>
+          )}
+          {failedRequest && failedRequest.conversationId === active?.id && !busy && (
+            <div className="request-recovery" role="status">
+              <div><strong>Your question is saved for retry</strong><p>{failedRequest.text}</p></div>
+              <button type="button" onClick={() => void retryRequest()}><RotateCcw size={15} /> Retry request</button>
+            </div>
+          )}
           {active?.profile && (
             <button
               className="profile-context"
@@ -1244,15 +1296,23 @@ export function ChatView() {
 function MessageBubble({
   message,
   onSource,
+  latest,
+  onUpload,
+  onJobSearch,
 }: {
   message: Message;
   onSource: (value: Source) => void;
+  latest: boolean;
+  onUpload: () => void;
+  onJobSearch: () => void;
 }) {
-  const { feedback, removeAttachment, setError, busy } = useWorkspace();
+  const { feedback, removeAttachment, setError, busy, active, send, setProfileOpen, retryAnswer } = useWorkspace();
   const [usageOpen, setUsageOpen] = useState(false),
     [copied, setCopied] = useState(false);
   const user = message.role === "user",
     totals = sumUsage(message.usage ?? []);
+  const latestQuestion = active?.messages.filter((item) => item.role === "user").at(-1)?.text ?? "";
+  const nextCareerStep = message.category === "Careers" || /\b(?:choose|best fits?|fits? my|suited)\b/i.test(latestQuestion);
   const ratingIcons = { Happy: Smile, Neutral: Meh, "Not happy": Frown };
   return (
     <div className={`message-row ${user ? "user-row" : "assistant-row"}`}>
@@ -1287,13 +1347,7 @@ function MessageBubble({
             </div>
           )}
           <div className="markdown">
-            <ReactMarkdown
-              components={{
-                a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
-              }}
-            >
-              {message.text}
-            </ReactMarkdown>
+            <AnswerMarkdown>{message.text}</AnswerMarkdown>
           </div>
           {!!message.sources?.length && (
             <div className="source-cards">
@@ -1324,7 +1378,7 @@ function MessageBubble({
                     </span>
                     <span className="company-name">{job.company}</span>
                     {job.score !== null && (
-                      <span className="match-score">{job.score}% match</span>
+                      <span className={`match-score ${job.fit?.caveats.length ? "match-caution" : ""}`}>{job.score}% match</span>
                     )}
                   </div>
                   <h3>{job.title}</h3>
@@ -1348,6 +1402,16 @@ function MessageBubble({
                   )}
                   {job.availabilityNote && (
                     <p className="job-missing">{job.availabilityNote}</p>
+                  )}
+                  {job.score !== null && job.fit && (
+                    <div className="job-fit-evidence">
+                      {job.fit.caveats.map((reason) => <p className="fit-caution" key={reason}>{reason}</p>)}
+                      {job.fit.reasons.length > 0 && (
+                        <details><summary>Why this score?</summary><ul>{job.fit.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                          <p>Evidence coverage: {job.fit.coverage}% of the scoring criteria. Experience gaps, a different role and limited evidence cap the score.</p>
+                        </details>
+                      )}
+                    </div>
                   )}
                   {job.matched.length > 0 && (
                     <div className="skill-list">
@@ -1424,6 +1488,11 @@ function MessageBubble({
               </div>
             )}
             <div className="response-tools-right">
+              {latest && canRetryAnswer(message) && (
+                <button className="retry-answer" disabled={busy} onClick={() => void retryAnswer(message)}>
+                  <RotateCcw size={14} /> Retry answer
+                </button>
+              )}
               <button
                 title="Copy response"
                 aria-label="Copy response"
@@ -1455,6 +1524,31 @@ function MessageBubble({
           </div>
         )}
         {usageOpen && <UsageTable usage={message.usage ?? []} />}
+        {!user && latest && !message.error && !message.preview && !busy && (
+          <div className="follow-up-actions" aria-label="Suggested next steps">
+            {message.category === "Jobs" ? <>
+              <button onClick={active?.profile ? () => setProfileOpen(true) : onUpload}>
+                {active?.profile ? "Review my profile" : "Add a resume"}<ArrowRight size={13} />
+              </button>
+              <button onClick={onJobSearch}>Search another role<ArrowRight size={13} /></button>
+            </> : ["Programs", "Fees", "Schedules", "Careers"].includes(message.category ?? "") ? <>
+              {nextCareerStep ? (
+                <button onClick={active?.profile ? () => void send("Find matching jobs for my resume") : onUpload}>
+                  {active?.profile ? "See matching jobs" : "Add a resume"}<ArrowRight size={13} />
+                </button>
+              ) : (
+                <button onClick={() => void send(active?.profile
+                  ? "Which Alumnx program best fits my saved career profile, and why?"
+                  : "Help me choose an Alumnx program. What should I consider?")}>Help me choose<ArrowRight size={13} /></button>
+              )}
+              <button onClick={() => void send(message.category === "Schedules"
+                ? "Compare Alumnx program fees and what each includes."
+                : "What are the schedules and weekly time commitments for the Alumnx programs?")}>
+                {message.category === "Schedules" ? "Compare fees" : "Check schedules"}<ArrowRight size={13} />
+              </button>
+            </> : null}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1548,10 +1642,10 @@ function ProfilePanel({
   const [editing, setEditing] = useState(false),
     [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(
-    active?.profile ?? null,
+    active?.profile ? cleanProfile(active.profile) : null,
   );
   useEffect(() => {
-    setProfile(active?.profile ?? null);
+    setProfile(active?.profile ? cleanProfile(active.profile) : null);
     setEditing(false);
   }, [active?.profile]);
   return (
@@ -1611,7 +1705,7 @@ function ProfilePanel({
             <span>
               <Check size={15} />
             </span>{" "}
-            Your profile is ready
+            Profile saved · Review for accuracy
           </div>
           <div className="profile-section-heading">
             <h3>Career profile</h3>
@@ -1675,7 +1769,8 @@ function ProfilePanel({
                   type="number"
                   min="0"
                   max="70"
-                  step="0.5"
+                  step="0.1"
+                  aria-describedby="experience-help"
                   value={profile.experienceYears ?? ""}
                   onChange={(e) =>
                     setProfile({
@@ -1686,6 +1781,7 @@ function ProfilePanel({
                   }
                 />
               </label>
+              <small id="experience-help" className="field-help">Enter 0 if you have no professional experience. Leave blank if unknown.</small>
               <label>
                 Target role
                 <input
@@ -1726,6 +1822,12 @@ function ProfilePanel({
             </form>
           ) : (
             <>
+              {profile.experienceYears === null && (
+                <div className="profile-completeness">
+                  <p>Experience is missing. Add it to improve job matching and program advice.</p>
+                  <button className="text-link" onClick={() => setEditing(true)}>Add experience</button>
+                </div>
+              )}
               <span className="profile-label">YOUR SKILLS</span>
               <div className="skill-list">
                 {profile.skills.length ? (
@@ -1763,9 +1865,9 @@ function ProfilePanel({
               {profile.qualifications.length > 0 && (
                 <>
                   <span className="profile-label">QUALIFICATIONS</span>
-                  <p className="qualification-text">
-                    {profile.qualifications.join(" · ")}
-                  </p>
+                  <ul className="qualification-list">
+                    {profile.qualifications.map((item) => <li key={item}>{item}</li>)}
+                  </ul>
                 </>
               )}
               <button
