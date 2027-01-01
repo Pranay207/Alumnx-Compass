@@ -85,12 +85,14 @@ export type Conversation = {
   memoryThrough?: number;
   memorySource?: "model" | "transcript";
   profileAttachmentId?: string;
+  creditDataConfirmed?: boolean;
 };
 export type AppStatus = {
   storage: "local" | "supabase";
   ai: boolean;
   jobs: boolean;
   pricing: boolean;
+  creditGateway?: boolean;
 };
 export type Workspace = { conversations: Conversation[]; status: AppStatus };
 export type Run = {

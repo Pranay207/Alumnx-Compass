@@ -14,12 +14,14 @@ import {
 import { reply } from "@/lib/server/agent";
 import type { Run } from "@/lib/types";
 import { canRetryAnswer, recoverRunResult } from "@/lib/conversation";
+import { confirmCreditProcessing } from "@/lib/server/credit-policy";
 export const runtime = "nodejs";
 export const maxDuration = 90;
 const bodySchema = z.object({
   conversationId: z.string().uuid(),
   requestId: z.string().uuid(),
   retryOf: z.string().uuid().optional(),
+  confirmCreditData: z.boolean().optional(),
   message: z.string().trim().min(1).max(6000),
   jobSearch: z
     .object({
@@ -58,6 +60,7 @@ export async function POST(request: Request) {
       !previous.userMessageId || previous.question !== body.message || previous.status === "running" ||
       !(previous.status === "error" || (previous.result && canRetryAnswer(previous.result)))))
       throw new AppError("Only a failed request in this conversation can be retried.", 409);
+    value = await confirmCreditProcessing(owner, value, body.confirmCreditData);
     run = {
       id: body.requestId,
       conversationId: value.id,

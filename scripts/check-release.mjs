@@ -9,6 +9,7 @@ const env = parseEnv(
 );
 const privateValues = [
   "GEMINI_API_KEY",
+  "GEMINI_FDE_TALENT_HUNT_KEY",
   "ALUMNX_MCP_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
   "CRON_SECRET",

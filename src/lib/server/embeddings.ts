@@ -1,5 +1,4 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
 import { randomUUID } from "node:crypto";
 import {
   EMBEDDING_DIMENSIONS,
@@ -10,6 +9,8 @@ import {
 import { publishedRate } from "../pricing";
 import { calculateCost } from "../domain";
 import type { Usage } from "../types";
+import { geminiClient } from "./gemini-client";
+import { usesCreditGateway } from "../gemini-connection";
 
 export async function embedTexts(
   texts: string[],
@@ -17,7 +18,6 @@ export async function embedTexts(
   usage: Usage[] = [],
 ) {
   if (
-    !process.env.GEMINI_API_KEY ||
     !texts.length ||
     texts.length > 100 ||
     texts.some((text) => !text.trim())
@@ -28,11 +28,11 @@ export async function embedTexts(
     process.env.GEMINI_EMBEDDING_MODEL !== EMBEDDING_MODEL
   )
     throw new Error("EmbeddingModelMismatch");
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  const ai = geminiClient();
   const started = Date.now();
-  const tokenCounts: number[] = [];
+  const tokenCounts: (number | null)[] = [];
   // Count the exact input with the embedding model; character counts are not token counts.
-  for (let offset = 0; offset < texts.length; offset += 4) {
+  for (let offset = 0; !usesCreditGateway(process.env) && offset < texts.length; offset += 4) {
     const counts = await Promise.all(
       texts.slice(offset, offset + 4).map(async (text) => {
         const result = await ai.models.countTokens({
@@ -53,16 +53,20 @@ export async function embedTexts(
     );
     tokenCounts.push(...counts);
   }
+  // The credit gateway supports embeddings but not countTokens. Unknown input
+  // counts stay null instead of being estimated from characters or dimensions.
+  if (!tokenCounts.length) tokenCounts.push(...texts.map(() => null));
   const row: Usage = {
     id: randomUUID(),
     stage:
       taskType === "RETRIEVAL_QUERY" ? "Query embedding" : "Document indexing",
     model: EMBEDDING_MODEL,
-    input: tokenCounts.reduce((sum, count) => sum + count, 0),
+    input: tokenCounts.every((count) => count !== null)
+      ? tokenCounts.reduce<number>((sum, count) => sum + count!, 0) : null,
     output: 0,
     cached: 0,
     thinking: 0,
-    inputSource: "countTokens",
+    ...(tokenCounts.every((count) => count !== null) ? { inputSource: "countTokens" as const } : {}),
     cost: null,
     duration: 0,
     status: "error",
@@ -91,8 +95,15 @@ export async function embedTexts(
       normalizeEmbedding(embedding.values),
     );
     const reported = result.usageMetadata?.promptTokenCount;
+    result.embeddings.forEach((embedding, index) => {
+      const count = embedding.statistics?.tokenCount;
+      if (Number.isInteger(count) && count! > 0) tokenCounts[index] = count!;
+    });
     if (reported !== undefined) {
       row.input = reported;
+      row.inputSource = "provider";
+    } else if (usesCreditGateway(process.env) && tokenCounts.every((count) => count !== null)) {
+      row.input = tokenCounts.reduce<number>((sum, count) => sum + count!, 0);
       row.inputSource = "provider";
     }
     row.cost = calculateCost(row.input, 0, 0, 0, row.rate);

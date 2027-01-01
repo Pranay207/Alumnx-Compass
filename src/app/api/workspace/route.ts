@@ -1,5 +1,5 @@
 import { session, conversations, apiError } from "@/lib/server/store";
-import { aiConfigured, jobsConfigured, priceRate } from "@/lib/server/config";
+import { aiConfigured, jobsConfigured, priceRate, creditGatewayEnabled } from "@/lib/server/config";
 export const dynamic = "force-dynamic";
 export async function GET() {
   try {
@@ -12,6 +12,7 @@ export async function GET() {
           ai: aiConfigured(),
           jobs: jobsConfigured(),
           pricing: Boolean(priceRate()),
+          creditGateway: creditGatewayEnabled(),
         },
       },
       { headers: { "Cache-Control": "no-store" } },

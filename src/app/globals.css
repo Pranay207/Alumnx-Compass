@@ -1006,6 +1006,23 @@ textarea::placeholder {
   color: #426451;
 }
 .operation-status svg { flex-shrink: 0; }
+.credit-service-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5c7165;
+  margin-bottom: 9px;
+}
+.credit-service-notice svg { flex-shrink: 0; margin-top: 2px; }
+.credit-policy-copy { color: #456250; font-size: 14px; line-height: 1.75; }
+.credit-policy-copy p + p { margin-top: 12px; }
+.credit-confirmation { display: flex; gap: 12px; align-items: flex-start; padding: 14px; margin-top: 20px; border: 1px solid #dce6da; border-radius: 8px; background: #f6f9f3; cursor: pointer; }
+.credit-confirmation input { width: 20px; height: 20px; flex-shrink: 0; margin-top: 3px; accent-color: #13745c; }
+.credit-policy-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.credit-policy-actions button { min-height: 44px; padding: 10px 14px; }
+.credit-policy-summary { margin-top: 15px; padding: 13px; background: #f2f6ee; border: 1px solid #dce6d7; border-radius: 8px; color: #4a674e; font-size: 13px; line-height: 1.75; }
 .request-recovery {
   display: flex;
   flex-wrap: wrap;

@@ -1,10 +1,11 @@
 import "server-only";
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { ThinkingLevel } from "@google/genai";
 import { randomUUID } from "node:crypto";
 import type { Usage } from "../types";
 import { calculateCost } from "../domain";
 import { priceRate } from "./config";
 import { AppError } from "./store";
+import { geminiClient } from "./gemini-client";
 
 export async function generate<T>(
   stage: string,
@@ -32,7 +33,7 @@ export async function generate<T>(
       504,
       "model_unavailable",
     );
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+  const ai = geminiClient();
   const started = Date.now();
   let finishReason: string | undefined;
   const row: Usage = {

@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/store";
 import { saveLocalUpload, analyzeResume } from "@/lib/server/resume";
 import type { Message, Usage } from "@/lib/types";
+import { confirmCreditProcessing } from "@/lib/server/credit-policy";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function POST(request: Request) {
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
     await sameOrigin(request);
     const owner = await session();
     let conversationId: string, attachmentId: string;
+    let creditConfirmed = false;
     if (request.headers.get("content-type")?.includes("multipart/form-data")) {
       if (owner.db)
         throw new AppError("Use the private upload path for this workspace.");
@@ -25,7 +27,8 @@ export async function POST(request: Request) {
         throw new AppError("Choose a resume smaller than 5 MB.");
       const form = await request.formData();
       conversationId = z.string().uuid().parse(form.get("conversationId"));
-      await conversation(owner, conversationId);
+      creditConfirmed = form.get("confirmCreditData") === "true";
+      await confirmCreditProcessing(owner, await conversation(owner, conversationId), creditConfirmed, true);
       const file = form.get("file");
       if (!(file instanceof File)) throw new AppError("Choose a resume first.");
       attachmentId = (await saveLocalUpload(owner, file)).id;
@@ -34,12 +37,14 @@ export async function POST(request: Request) {
         .object({
           conversationId: z.string().uuid(),
           attachmentId: z.string().uuid(),
+          confirmCreditData: z.boolean().optional(),
         })
         .parse(await request.json());
       conversationId = body.conversationId;
       attachmentId = body.attachmentId;
+      creditConfirmed = body.confirmCreditData === true;
     }
-    await conversation(owner, conversationId);
+    await confirmCreditProcessing(owner, await conversation(owner, conversationId), creditConfirmed, true);
     const usage: Usage[] = [];
     let result;
     try {

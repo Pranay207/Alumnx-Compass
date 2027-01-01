@@ -93,6 +93,7 @@ type PendingRequest = {
   jobSearch?: JobSearch;
   retryOf?: string;
   terminal?: boolean;
+  confirmCreditData?: boolean;
 };
 type State = {
   data: Workspace | null;
@@ -168,6 +169,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [progress, setProgress] = useState("");
   const [failedRequest, setFailedRequest] = useState<PendingRequest | null>(null);
+  const [creditPrompt, setCreditPrompt] = useState<{
+    hasHistory: boolean;
+    resolve: (accepted: boolean) => void;
+  } | null>(null);
   const busyRef = useRef(false);
   const active = data?.conversations.find((c) => c.id === activeId);
   function select(id: string | null) {
@@ -223,6 +228,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     select(value.id);
     return value;
   }
+  async function approveCreditProcessing(newUpload = false) {
+    if (!data?.status.creditGateway || (!newUpload && active?.creditDataConfirmed)) return true;
+    setProfileOpen(false);
+    setProgress("Waiting for your data-sharing choice…");
+    return new Promise<boolean>((resolve) => {
+      setCreditPrompt({ hasHistory: Boolean(active?.messages.length || active?.profile), resolve });
+    });
+  }
   async function perform(pending: PendingRequest, recoverOnly = false) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -231,14 +244,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setError("");
     setProgress(recoverOnly ? "Checking your saved response…" : pending.jobSearch || isJobRequest(pending.text)
       ? "Searching the Alumnx job portal…" : "Preparing your answer…");
-    localStorage.setItem("compass-pending", JSON.stringify(pending));
     try {
+      if (!recoverOnly && data?.status.creditGateway && !pending.confirmCreditData) {
+        if (!await approveCreditProcessing()) { setFailedRequest(pending); return; }
+        pending.confirmCreditData = true;
+      }
+      localStorage.setItem("compass-pending", JSON.stringify(pending));
       type Result = { conversation: Conversation; run: Run };
       let result = recoverOnly
         ? await request<Result>("/api/runs/" + pending.id, undefined, "GET")
         : await request<Result>("/api/chat", {
           conversationId: pending.conversationId, requestId: pending.id,
           message: pending.text, jobSearch: pending.jobSearch, retryOf: pending.retryOf,
+          confirmCreditData: pending.confirmCreditData,
         });
       for (let attempt = 0; result.run.status === "running" && attempt < 45; attempt++) {
         setProgress("Waiting for the saved response…");
@@ -249,6 +267,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         result = await request<Result>("/api/chat", {
           conversationId: pending.conversationId, requestId: pending.id,
           message: pending.text, jobSearch: pending.jobSearch, retryOf: pending.retryOf,
+          confirmCreditData: pending.confirmCreditData,
         });
       }
       update(result.conversation);
@@ -279,13 +298,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setProgress("Preparing your conversation…");
     try {
+      if (!await approveCreditProcessing()) {
+        busyRef.current = false; setBusy(false); setProgress(""); return false;
+      }
       const value = await ensureConversation(), requestId = crypto.randomUUID();
       update({ ...value, messages: [...value.messages, {
         id: requestId, requestId, role: "user", text: text.trim(),
         createdAt: new Date().toISOString(), ...(jobSearch ? { jobSearch } : {}),
       }] });
       busyRef.current = false;
-      await perform({ id: requestId, conversationId: value.id, text: text.trim(), jobSearch });
+      await perform({ id: requestId, conversationId: value.id, text: text.trim(), jobSearch,
+        confirmCreditData: data?.status.creditGateway === true });
       return true;
     } catch (error) {
       busyRef.current = false;
@@ -305,8 +328,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!active || !canRetryAnswer(message) || busyRef.current || active.messages.at(-1)?.id !== message.id) return;
     const question = active.messages.find((item) => item.id === message.replyTo && item.role === "user");
     if (!question) return;
+    if (!await approveCreditProcessing()) return;
     await perform({ id: crypto.randomUUID(), conversationId: active.id, text: question.text,
-      jobSearch: question.jobSearch, retryOf: message.requestId });
+      jobSearch: question.jobSearch, retryOf: message.requestId, confirmCreditData: data?.status.creditGateway === true });
   }
   useEffect(() => {
     if (loading || !data) return;
@@ -332,6 +356,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setError("");
     let pendingAttachment: string | null = null;
     try {
+      if (!await approveCreditProcessing(true)) return false;
+      setProgress("Preparing your private upload…");
       const value = await ensureConversation();
       let result: Conversation;
       if (data?.status.storage === "supabase") {
@@ -359,12 +385,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         result = await request<Conversation>("/api/resume", {
           conversationId: value.id,
           attachmentId: signed.id,
+          confirmCreditData: data?.status.creditGateway === true,
         });
       } else {
         setProgress("Uploading and reviewing your resume…");
         const form = new FormData();
         form.set("file", file);
         form.set("conversationId", value.id);
+        if (data?.status.creditGateway) form.set("confirmCreditData", "true");
         result = await request<Conversation>("/api/resume", form);
       }
       pendingAttachment = null;
@@ -475,7 +503,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {creditPrompt && (
+        <CreditProcessingDialog
+          hasHistory={creditPrompt.hasHistory}
+          finish={(accepted) => {
+            const prompt = creditPrompt;
+            setCreditPrompt(null);
+            prompt.resolve(accepted);
+          }}
+        />
+      )}
     </Context.Provider>
+  );
+}
+function CreditProcessingDialog({ hasHistory, finish }: {
+  hasHistory: boolean;
+  finish: (accepted: boolean) => void;
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  return (
+    <Modal title="Before using the AI credit service" close={() => finish(false)}>
+      <div className="credit-policy-copy">
+        <p>Alumnx organizers can view AI prompts and responses sent through this competition credit service. This includes extracted resume text and conversation context.</p>
+        <p>Use only sample or anonymized data. Do not include personal or confidential information.</p>
+        {hasHistory && <p>This also applies to the messages and profile already saved in this conversation. Start a new conversation if they contain personal information.</p>}
+        <label className="credit-confirmation">
+          <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+          <span>This conversation and any resume contain only sample or anonymized, non-confidential data.</span>
+        </label>
+        <div className="credit-policy-actions">
+          <button className="secondary-button" onClick={() => finish(false)}>Cancel</button>
+          <button className="primary-button" disabled={!confirmed} onClick={() => finish(true)}>Continue with sample data</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 function Brand() {
@@ -718,7 +779,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="sidebar-footer">
           <ShieldCheck size={15} />
-          <span>Your conversations stay private</span>
+          <span>{data?.status.creditGateway ? "History saved to this browser" : "Your conversations stay private"}</span>
         </div>
       </aside>
       {mobileMenu && (
@@ -869,6 +930,7 @@ function SetupDialog() {
       <p className="modal-intro">
         See which features are enabled in this workspace.
       </p>
+      {data?.status.creditGateway && <p className="credit-policy-summary">AI runs through the Alumnx credit service. Organizers can view prompts, extracted resume text and responses. Use only sample or anonymized, non-confidential data.</p>}
       <div className="connection-list">
         {items.map(({ icon: Icon, ...item }) => (
           <div className="connection-row" key={item.name}>
@@ -1001,7 +1063,7 @@ export function ChatView() {
     {
       icon: FileUser,
       title: "Review my resume",
-      subtitle: "Understand your skills and next steps",
+      subtitle: data?.status.creditGateway ? "Use a sample or anonymized resume" : "Understand your skills and next steps",
       action: () => file.current?.click(),
     },
     {
@@ -1105,6 +1167,9 @@ export function ChatView() {
           )}
         </div>
         <div className="composer-section">
+          {data?.status.creditGateway && (
+            <p className="credit-service-notice"><Info size={13} aria-hidden="true" /> Alumnx can view AI requests. Use sample data only.</p>
+          )}
           {busy && (
             <div className="operation-status" role="status">
               <Loader2 size={15} className="spin" aria-hidden="true" />
@@ -1183,7 +1248,7 @@ export function ChatView() {
           </form>
           <div className="composer-meta">
             <span>
-              <ShieldCheck size={12} /> Private workspace · PDF & DOCX up to 5
+              <ShieldCheck size={12} /> {data?.status.creditGateway ? "Sample data only" : "Private workspace"} · PDF & DOCX up to 5
               MB
             </span>
             {hasMessages ? (

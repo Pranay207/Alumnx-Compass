@@ -15,7 +15,7 @@ import { embedTexts } from "../src/lib/server/embeddings";
 import type { Usage } from "../src/lib/types";
 
 // Run from the app directory with --env-file=.env.local --conditions=react-server --import tsx.
-type Cached = { vector: number[]; tokenCount: number };
+type Cached = { vector: number[]; tokenCount: number | null };
 const root = process.cwd(),
   cacheDirectory = path.join(root, ".compass", "index");
 const cachePath = path.join(cacheDirectory, "knowledge-embeddings.json");
@@ -66,9 +66,8 @@ async function main() {
       const item = cache[contentHash(chunk)];
       if (
         !item ||
-        !Number.isInteger(item.tokenCount) ||
-        item.tokenCount <= 0 ||
-        item.tokenCount > EMBEDDING_TOKEN_LIMIT
+        (item.tokenCount !== null && (!Number.isInteger(item.tokenCount) ||
+          item.tokenCount <= 0 || item.tokenCount > EMBEDDING_TOKEN_LIMIT))
       )
         return true;
       try {
@@ -152,6 +151,8 @@ async function main() {
       `\ninsert into public.compass_knowledge (${columns}) values\n${rows.join(",\n")}\non conflict (id) do update set\n  ${updates};\ncommit;\n\n` +
       `select count(*) as indexed_chunks from public.compass_knowledge where index_version = ${literal(version)} and embedding is not null;\n`;
     await writeFile(target, sql, "utf8");
+    const documentTokens = chunks.map((chunk) => cache[contentHash(chunk)].tokenCount);
+    const allTokenCountsKnown = documentTokens.every((count) => count !== null);
     const report = {
       generatedAt: new Date().toISOString(),
       chunks: chunks.length,
@@ -160,19 +161,14 @@ async function main() {
       model: EMBEDDING_MODEL,
       dimensions: 1536,
       version,
-      maximumDocumentTokens: Math.max(
-        ...chunks.map((chunk) => cache[contentHash(chunk)].tokenCount),
-      ),
-      totalDocumentTokens: chunks.reduce(
-        (total, chunk) => total + cache[contentHash(chunk)].tokenCount,
-        0,
-      ),
+      maximumDocumentTokens: allTokenCountsKnown ? Math.max(...documentTokens.map((count) => count!)) : null,
+      totalDocumentTokens: allTokenCountsKnown ? documentTokens.reduce<number>((sum, count) => sum + count!, 0) : null,
       estimatedNewEmbeddingCostUsd: usage.length
         ? usage.every((row) => row.cost !== null)
           ? usage.reduce((total, row) => total + row.cost!, 0)
           : null
         : 0,
-      inputCountSource: usage[0]?.inputSource ?? "cached",
+      inputCountSource: usage.length ? usage[0]?.inputSource ?? "unreported" : "cached",
       sqlFile: target,
       sqlBytes: Buffer.byteLength(sql),
       cloudInstalled: false,

@@ -1,5 +1,6 @@
 import "server-only";
 import { publishedRate } from "../pricing";
+import { geminiConnection, usesCreditGateway } from "../gemini-connection";
 const offlineTests = () => process.env.COMPASS_TEST_INSTANCE === "true";
 export const cloudConfigured = () =>
   !offlineTests() &&
@@ -7,9 +8,12 @@ export const cloudConfigured = () =>
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   );
-export const aiConfigured = () =>
-  !offlineTests() &&
-  Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_MODEL);
+export const aiConfigured = () => {
+  if (offlineTests() || !process.env.GEMINI_MODEL) return false;
+  try { return Boolean(geminiConnection(process.env).apiKey); }
+  catch { return false; }
+};
+export const creditGatewayEnabled = () => !offlineTests() && usesCreditGateway(process.env);
 export const jobsConfigured = () =>
   !offlineTests() && Boolean(process.env.ALUMNX_MCP_URL);
 export function priceRate() {

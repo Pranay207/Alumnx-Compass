@@ -17,6 +17,8 @@ const child = spawn(
     env: {
       ...process.env,
       GEMINI_API_KEY: "",
+      GEMINI_FDE_TALENT_HUNT_KEY: "",
+      GEMINI_BASE_URL: "",
       NEXT_PUBLIC_SUPABASE_URL: "",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
       ALUMNX_MCP_URL: "",

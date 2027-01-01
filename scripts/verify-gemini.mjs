@@ -1,13 +1,14 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { geminiConnection, usesCreditGateway } from "../src/lib/gemini-connection.ts";
 
 // Credentials come from --env-file; never print provider error bodies or keys.
-if (!process.env.GEMINI_API_KEY) {
+if (!process.env.GEMINI_API_KEY && !process.env.GEMINI_FDE_TALENT_HUNT_KEY) {
   console.log(JSON.stringify({ ok: false, reason: "missing_key" }));
   process.exit(1);
 }
-const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const client = new GoogleGenAI(geminiConnection(process.env));
 try {
-  if (process.argv.includes("--generate")) {
+  if (process.argv.includes("--generate") || usesCreditGateway(process.env)) {
     const response = await client.models.generateContent({
       model: process.env.GEMINI_MODEL,
       contents: 'Return JSON only: {"ok":true}',
@@ -71,7 +72,8 @@ try {
                 ? "quota_or_rate_limit"
                 : "provider_request_failed";
   const safeMessage = String(error.message ?? "")
-    .replaceAll(process.env.GEMINI_API_KEY, "[redacted]")
+    .replaceAll(process.env.GEMINI_API_KEY || "__unused_direct_key__", "[redacted]")
+    .replaceAll(process.env.GEMINI_FDE_TALENT_HUNT_KEY || "__unused_credit_key__", "[redacted]")
     .replace(/AQ\.[A-Za-z0-9_-]+/g, "[redacted]")
     .slice(0, 1100);
   console.log(
