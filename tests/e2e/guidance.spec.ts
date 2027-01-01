@@ -108,6 +108,16 @@ for (const width of [1440, 393, 320]) {
       await expect(page.getByRole("table")).toBeVisible();
       await expect(page.getByRole("columnheader", { name: "Fee", exact: true })).toBeVisible();
       await expect(page.locator(".answer-comparison-cards")).toBeHidden();
+      expect(await page.locator(".answer-table-scroll td:nth-child(3)").evaluateAll((cells) => cells.every((cell) => {
+        const node = cell.firstChild;
+        const match = node?.textContent?.match(/₹[\d,]+/);
+        if (!node || !match || match.index === undefined) return false;
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const tops = Array.from(range.getClientRects(), (rect) => rect.top);
+        return tops.length > 0 && Math.max(...tops) - Math.min(...tops) < 8;
+      }))).toBe(true);
     } else {
       await expect(page.getByRole("table")).toBeHidden();
       await expect(page.locator(".answer-comparison-cards article")).toHaveCount(2);

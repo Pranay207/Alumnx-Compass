@@ -77,6 +77,8 @@ it("supplies the current corrected profile for program advice, without inventing
   expect(payload.savedProfile).toMatchObject({ skills: ["Python"], experienceYears: null, targetRole: "AI Engineer" });
   expect(call[1]).toContain("prefer them over older conflicting memory");
   expect(call[1]).toContain("Null experience means unknown");
+  expect(call[1]).toContain("do not call it an ideal, best or confirmed fit");
+  expect(call[1]).toContain("Never print internal values");
   expect(call[1]).toContain("one row per program");
   expect(payload.knowledge).toEqual([source]);
 });

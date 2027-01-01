@@ -948,7 +948,8 @@ textarea::placeholder {
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid #e4ebe1;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .answer-table-scroll th {
   background: #f0f5ed;
