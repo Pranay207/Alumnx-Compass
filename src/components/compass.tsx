@@ -1781,7 +1781,7 @@ function ProfilePanel({
                   }
                 />
               </label>
-              <small id="experience-help" className="field-help">Enter 0 if you have no professional experience. Leave blank if unknown.</small>
+              <small id="experience-help" className="field-help">Count professional work and internships only. Enter 0 if you have none; leave blank if unknown.</small>
               <label>
                 Target role
                 <input
@@ -1842,7 +1842,7 @@ function ProfilePanel({
               </div>
               <div className="profile-details">
                 <div>
-                  <span>Experience</span>
+                  <span>Professional experience</span>
                   <strong>
                     {profile.experienceYears === null
                       ? "Not provided"

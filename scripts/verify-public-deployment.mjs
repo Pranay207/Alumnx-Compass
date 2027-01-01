@@ -11,7 +11,7 @@ const protectedValues = Object.entries(values)
   .filter(
     ([name, value]) =>
       !name.startsWith("NEXT_PUBLIC_") &&
-      /(?:API_KEY|MCP_URL|TOKEN|SECRET)$/.test(name) &&
+      /(?:KEY|MCP_URL|TOKEN|SECRET)$/.test(name) &&
       value.length > 8,
   )
   .map(([, value]) => value);

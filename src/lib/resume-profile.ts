@@ -47,8 +47,16 @@ export function explicitResumeProfile(text: string): Profile {
       /\b(?:total\s+)?experience\s*:\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)\b/gi,
     ),
   ]
+    .filter((match) => !/^\s+(?:in|with|from|through)\s+(?:(?:my|own)\s+)?(?:personal|academic|college|university|hobby|coursework|learning|studying|self-study)\b/i.test(
+      text.slice((match.index ?? 0) + match[0].length),
+    ))
     .map((match) => Number(match[1]))
     .filter((value) => value >= 0 && value <= 70);
+  const noProfessionalExperience =
+    /^\s*(?:(?:i am|i['’]m)\s+(?:a\s+)?)?fresher\b(?:\s*[.!;,|]|\s*$|\s+(?:seeking|looking)\b)/im.test(text) ||
+    /\b(?:no|without)\s+(?:(?:prior|previous|professional|work|industry|employment)\s+){1,4}experience(?:\s+yet)?(?=\s*(?:[.!;,\r\n]|$))/i.test(text) ||
+    /^\s*(?:(?:professional|work|total)\s+)?experience\s*:\s*(?:none|nil)\s*[.!]?\s*$/im.test(text);
+  if (noProfessionalExperience) experience.push(0);
   const years = [...new Set(experience)];
   const qualifications = [
     ...new Set(
