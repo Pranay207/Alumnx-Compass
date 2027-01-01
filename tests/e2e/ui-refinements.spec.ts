@@ -76,7 +76,9 @@ for (const [width, height] of [[1440, 900], [1024, 768], [393, 852], [320, 568],
       await page.goto("/");
       await expect(page.getByRole("button", { name: "AI enabled", exact: true })).toBeVisible();
       const panel = page.locator(".profile-panel");
-      if (!await panel.isVisible()) await page.getByRole("button", { name: "Toggle career profile", exact: true }).click();
+      const shortcut = page.locator(".profile-context");
+      if (await shortcut.isVisible()) await shortcut.click();
+      else if (!await panel.isVisible()) await page.getByRole("button", { name: "Toggle career profile", exact: true }).click();
       await expect(panel).toBeVisible();
       await expect(panel.locator(".profile-skills .skill")).toHaveCount(8);
       await expect(panel.locator(".profile-details").getByText("Full-Stack Developer", { exact: true })).toBeInViewport();
