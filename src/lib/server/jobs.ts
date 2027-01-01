@@ -305,6 +305,7 @@ export async function searchJobs(
     const ranked = rankJobs(
       await enrichJobs(jobs),
       preferences,
+      search ? "search" : "profile",
     ).slice(0, 12);
     return profile
       ? ranked

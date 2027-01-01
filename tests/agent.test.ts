@@ -71,7 +71,8 @@ it("supplies the current corrected profile for program advice, without inventing
   const value = conversation();
   value.profile = { ...emptyProfile, skills: ["Python", "Python"], targetRole: "AI Engineer", location: "Hyderabad" };
   value.summary = "Earlier, the user targeted Frontend Developer.";
-  await reply(value, "Which Alumnx program fits my profile?");
+  const answer = await reply(value, "Which Alumnx program fits my profile?");
+  expect(answer.text).toMatch(/^Your professional experience isn’t saved yet, so this recommendation is provisional\./);
   const call = vi.mocked(generate).mock.calls.find((call) => call[0] === "Answer generation")!;
   const payload = JSON.parse(call[2]);
   expect(payload.savedProfile).toMatchObject({ skills: ["Python"], experienceYears: null, targetRole: "AI Engineer" });

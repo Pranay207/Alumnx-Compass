@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { Conversation, Message, Usage, JobSearch } from "../types";
+import type { Conversation, Message, Usage, JobSearch, Profile } from "../types";
 import {
   classify,
   isJobRequest,
@@ -47,6 +47,13 @@ const answerInstructions = [
   "Return JSON {answer:string, sourceIds:string[], category:'Programs'|'Fees'|'Schedules'|'Careers'|'Jobs'|'Other'}. Cite the exact provided section IDs that support organisation facts. Unknown answers and recollections of user statements do not need knowledge citations.",
   "Use readable Markdown and concise paragraphs. When comparing multiple programs, use a compact Markdown table with one row per program and columns Program, Best suited to, Fee and What is included. Use only supplied evidence and say Not specified for missing facts. Preserve currency and the source's tax basis for fees. Avoid long paragraphs inside cells. Follow the table with a short recommendation only when the user's context supports it; otherwise explain the condition that must be confirmed.",
 ].join("\n\n");
+function advicePreface(profile: Profile | undefined, query: string) {
+  if (!profile || profile.experienceYears !== null || isPersonalRecall(query) ||
+    !/\b(?:my|me|fits?|recommend|choose|suited|suitable)\b/i.test(query) ||
+    !/\b(?:programs?|courses?|accelerator|mentorship|career)\b/i.test(query) ||
+    /\b\d+(?:\.\d+)?\s*(?:years?|yrs?)\b|\bfresher\b|\bno (?:professional |work )?experience\b/i.test(query)) return "";
+  return "Your professional experience isn’t saved yet, so this recommendation is provisional. Add it to check the program’s experience requirements.\n\n";
+}
 export async function reply(
   value: Conversation,
   query: string,
@@ -200,7 +207,7 @@ export async function reply(
                 "The answer contained an invalid source reference. Please retry.",
                 502,
               );
-            message.text = result.answer;
+            message.text = advicePreface(value.profile, query) + result.answer;
             message.category = result.category;
             message.sources = context.filter((s) =>
               result.sourceIds.includes(s.id),

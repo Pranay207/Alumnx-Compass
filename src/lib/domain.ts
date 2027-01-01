@@ -157,7 +157,7 @@ function broadLocation(value: string) {
     value.trim(),
   );
 }
-export function rankJobs(jobs: Job[], profile: Profile) {
+export function rankJobs(jobs: Job[], profile: Profile, roleSource: "profile" | "search" = "profile") {
   const unique = [
     ...new Map(
       jobs.map((job) => [job.url.replace(/\/$/, "").split("#")[0], job]),
@@ -222,6 +222,7 @@ export function rankJobs(jobs: Job[], profile: Profile) {
         missing.push("Experience requirements");
       else missing.push("Your experience");
       if (profile.targetRole && job.title) {
+        const roleLabel = roleSource === "search" ? "search role" : "target role";
         const target = roleTerms(profile.targetRole), title = roleTerms(job.title);
         if (target.length) {
           const overlap = target.filter((term) => title.includes(term)).length / target.length;
@@ -229,9 +230,9 @@ export function rankJobs(jobs: Job[], profile: Profile) {
             weight: 15,
             value: overlap,
           });
-          if (overlap === 1) reasons.push(`The title aligns with your target role: ${profile.targetRole}.`);
+          if (overlap === 1) reasons.push(`The title aligns with your ${roleLabel}: ${profile.targetRole}.`);
           else {
-            caveats.push(`The title ${overlap ? "partly aligns with" : "differs from"} your target role: ${profile.targetRole}.`);
+            caveats.push(`The title ${overlap ? "partly aligns with" : "differs from"} your ${roleLabel}: ${profile.targetRole}.`);
             if (!overlap) ceiling = Math.min(ceiling, 59);
           }
         }

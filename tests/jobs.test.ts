@@ -234,6 +234,7 @@ it("uses the selected keyword and location instead of a saved resume search", as
     name: "search_jobs_by_keyword", arguments: { keyword: "Python", limit: 12 },
   });
   expect(result.map((job) => job.url)).toEqual(["https://jobs.example/hyderabad"]);
+  expect(result[0].fit?.reasons.join(" ")).toContain("your search role: Python");
 });
 
 it("applies a location without inventing a personal score for a new visitor", async () => {
