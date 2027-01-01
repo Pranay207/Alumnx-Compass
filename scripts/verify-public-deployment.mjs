@@ -117,6 +117,11 @@ try {
     .getByRole("button", { name: /Explore programs/ })
     .waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: /Explore programs/ }).click();
+  if (body.status.creditGateway) {
+    const disclosure = page.getByRole("dialog", { name: "Before using the AI credit service", exact: true });
+    await disclosure.getByRole("checkbox").check();
+    await disclosure.getByRole("button", { name: "Continue with sample data", exact: true }).click();
+  }
   await page.locator(".assistant-bubble").waitFor({ timeout: 100000 });
   check(
     /20,060/.test(await page.locator(".assistant-bubble").innerText()),

@@ -38,7 +38,8 @@ async function newConversation() {
 }
 async function chat(id, message) {
   const response = await api.post("/api/chat", {
-    data: { conversationId: id, requestId: randomUUID(), message },
+    // Every fixture in this isolated workspace is synthetic and non-confidential.
+    data: { conversationId: id, requestId: randomUUID(), message, confirmCreditData: true },
   });
   const body = await response.json();
   check(
@@ -108,12 +109,11 @@ try {
       (row) => row.stage === "Query embedding",
     );
     check(
-      embedding?.status === "success" &&
-        embedding.input > 0 &&
-        embedding.output === 0 &&
-        embedding.cost > 0 &&
+      embedding?.status === "success" && embedding.output === 0 &&
+        ((embedding.input > 0 && embedding.cost > 0) ||
+          (workspace.status.creditGateway === true && embedding.input === null && embedding.cost === null)) &&
         embedding.rate?.input === 0.15,
-      "embedding_tokens_and_cost_recorded",
+      "embedding_usage_is_reported_or_explicitly_unavailable",
     );
     const followup = await chat(
       conversation.id,
@@ -210,7 +210,7 @@ try {
         httpStatus: uploaded.status,
       });
       const analysisResponse = await api.post("/api/resume", {
-        data: { conversationId: conversation.id, attachmentId: signed.id },
+        data: { conversationId: conversation.id, attachmentId: signed.id, confirmCreditData: true },
       });
       const analysed = await analysisResponse.json();
       check(
@@ -316,7 +316,7 @@ try {
     });
     check(uploaded.ok, "job_resume_uploaded");
     const response = await api.post("/api/resume", {
-      data: { conversationId: conversation.id, attachmentId: signed.id },
+      data: { conversationId: conversation.id, attachmentId: signed.id, confirmCreditData: true },
     });
     const analysed = await response.json();
     check(

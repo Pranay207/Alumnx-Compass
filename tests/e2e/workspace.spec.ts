@@ -131,10 +131,16 @@ test("request IDs prevent duplicate messages and sessions are isolated", async (
 test("resumes can be reviewed and corrected; deleting an older upload preserves the newer profile", async ({
   page,
 }) => {
+  let workspaceLoads = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/workspace") workspaceLoads++;
+  });
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: /A clearer path/ }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload resume", exact: true })).toBeEnabled();
+  expect(workspaceLoads).toBe(1);
   await page
     .locator('input[type="file"]')
     .setInputFiles(

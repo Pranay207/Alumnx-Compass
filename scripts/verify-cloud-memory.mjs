@@ -69,6 +69,7 @@ try {
     data: {
       conversationId: conversation.id,
       requestId: randomUUID(),
+      confirmCreditData: true, // This isolated conversation contains synthetic QA statements only.
       message:
         "Recall my years of React experience, my target role, and when I am available for classes.",
     },

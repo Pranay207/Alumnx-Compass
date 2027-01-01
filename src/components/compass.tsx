@@ -185,6 +185,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     hasHistory: boolean;
     resolve: (accepted: boolean) => void;
   } | null>(null);
+  const creditApproval = useRef<Promise<boolean> | null>(null);
+  const workspaceLoad = useRef<Promise<Workspace> | null>(null);
   const busyRef = useRef(false);
   const active = data?.conversations.find((c) => c.id === activeId);
   function select(id: string | null) {
@@ -213,7 +215,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     let cancelled = false;
-    request<Workspace>("/api/workspace", undefined, "GET")
+    // Reuse the initial request when React replays the effect. Two cookie-less
+    // requests can otherwise create different guest sessions on first load.
+    (workspaceLoad.current ??= request<Workspace>("/api/workspace", undefined, "GET"))
       .then((value) => {
         if (cancelled) return;
         setData(cleanWorkspace(value));
@@ -240,13 +244,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     select(value.id);
     return value;
   }
-  async function approveCreditProcessing(newUpload = false) {
-    if (!data?.status.creditGateway || (!newUpload && active?.creditDataConfirmed)) return true;
-    setProfileOpen(false);
+  async function approveCreditProcessing(newUpload = false, target: Conversation | null | undefined = active) {
+    if (!data?.status.creditGateway || (!newUpload && target?.creditDataConfirmed)) return true;
+    if (creditApproval.current) return creditApproval.current;
+    if (profileOverlay) setProfileOpen(false);
     setProgress("Waiting for your data-sharing choice…");
-    return new Promise<boolean>((resolve) => {
-      setCreditPrompt({ hasHistory: Boolean(active?.messages.length || active?.profile), resolve });
+    const approval = new Promise<boolean>((resolve) => {
+      setCreditPrompt({ hasHistory: target === null || Boolean(target?.messages.length || target?.profile), resolve });
     });
+    creditApproval.current = approval;
+    return approval;
   }
   async function perform(pending: PendingRequest, recoverOnly = false) {
     if (busyRef.current) return;
@@ -258,7 +265,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ? "Searching the Alumnx job portal…" : "Preparing your answer…");
     try {
       if (!recoverOnly && data?.status.creditGateway && !pending.confirmCreditData) {
-        if (!await approveCreditProcessing()) { setFailedRequest(pending); return; }
+        const target = data?.conversations.find(conversation => conversation.id === pending.conversationId) ?? null;
+        if (!await approveCreditProcessing(false, target)) { setFailedRequest(pending); return; }
         pending.confirmCreditData = true;
       }
       localStorage.setItem("compass-pending", JSON.stringify(pending));
@@ -357,7 +365,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
   async function upload(file: File) {
-    if (busyRef.current) return false;
+    if (busyRef.current || loading || !data) return false;
     if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
       setError("Choose a PDF or DOCX resume smaller than 5 MB.");
       return false;
@@ -523,6 +531,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           hasHistory={creditPrompt.hasHistory}
           finish={(accepted) => {
             const prompt = creditPrompt;
+            creditApproval.current = null;
             setCreditPrompt(null);
             prompt.resolve(accepted);
           }}
@@ -795,7 +804,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="sidebar-footer">
           <ShieldCheck size={15} />
-          <span>{data?.status.creditGateway ? "History saved to this browser" : "Your conversations stay private"}</span>
+          <span>{data?.status.creditGateway ? "Saved to your workspace" : "Your conversations stay private"}</span>
         </div>
       </aside>
       {mobileMenu && (

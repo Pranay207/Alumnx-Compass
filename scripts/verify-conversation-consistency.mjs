@@ -67,6 +67,7 @@ try {
     data: {
       conversationId: conversation.id,
       requestId,
+      confirmCreditData: true, // Only this synthetic guest fixture is processed.
       message: "Find React jobs",
     },
   });

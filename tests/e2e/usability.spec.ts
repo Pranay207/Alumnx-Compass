@@ -41,7 +41,7 @@ test("analytics shows loading before real data and never flashes preview metrics
   });
   try {
     await page.goto("/analytics");
-    await expect(page.getByRole("status")).toHaveText("Loading workspace insights…");
+    await expect(page.locator(".analytics-page").getByRole("status")).toHaveText("Loading workspace insights…");
     await expect(page.getByRole("button", { name: "Loading…", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveCount(0);
     await expect(page.locator(".analytics-loading .metric-card")).toHaveCount(4);

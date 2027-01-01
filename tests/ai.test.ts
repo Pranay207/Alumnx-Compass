@@ -27,6 +27,8 @@ beforeEach(() => {
   provider.generateContent.mockReset();
   vi.stubEnv("GEMINI_MODEL", "gemini-3.1-flash-lite");
   vi.stubEnv("GEMINI_API_KEY", "synthetic-unit-test-key");
+  vi.stubEnv("GEMINI_FDE_TALENT_HUNT_KEY", "");
+  vi.stubEnv("GEMINI_BASE_URL", "");
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
@@ -90,6 +92,14 @@ it("does not start another attempt when the stage budget is nearly spent", async
 it("rejects an expired request without calling the provider", async () => {
   const usage: Usage[] = [];
   await expect(generate("Answer generation", "Synthetic system", "Synthetic question", usage, Date.now() - 1000)).rejects.toMatchObject({ status: 504 });
+  expect(provider.generateContent).not.toHaveBeenCalled();
+  expect(usage).toHaveLength(0);
+});
+
+it("rejects an oversized credit prompt before calling or charging a model", async () => {
+  vi.stubEnv("GEMINI_FDE_TALENT_HUNT_KEY", "synthetic-credit-key");
+  const usage: Usage[] = [];
+  await expect(generate("Answer generation", "Synthetic system", "a".repeat(200000), usage)).rejects.toMatchObject({ status: 413 });
   expect(provider.generateContent).not.toHaveBeenCalled();
   expect(usage).toHaveLength(0);
 });

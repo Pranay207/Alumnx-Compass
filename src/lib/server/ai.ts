@@ -5,7 +5,7 @@ import type { Usage } from "../types";
 import { calculateCost } from "../domain";
 import { priceRate } from "./config";
 import { AppError } from "./store";
-import { geminiClient } from "./gemini-client";
+import { assertGeminiRequestSize, geminiClient } from "./gemini-client";
 
 class TemporaryModelError extends AppError {}
 
@@ -16,6 +16,7 @@ export async function generate<T>(
   usage: Usage[],
   deadline?: number,
 ): Promise<T> {
+  assertGeminiRequestSize({ systemInstruction: system, contents: input });
   const budget =
     stage === "Conversation memory"
       ? 18000

@@ -9,7 +9,7 @@ import {
 import { publishedRate } from "../pricing";
 import { calculateCost } from "../domain";
 import type { Usage } from "../types";
-import { geminiClient } from "./gemini-client";
+import { assertGeminiRequestSize, geminiClient } from "./gemini-client";
 import { usesCreditGateway } from "../gemini-connection";
 
 export async function embedTexts(
@@ -28,6 +28,7 @@ export async function embedTexts(
     process.env.GEMINI_EMBEDDING_MODEL !== EMBEDDING_MODEL
   )
     throw new Error("EmbeddingModelMismatch");
+  assertGeminiRequestSize({ contents: texts, taskType });
   const ai = geminiClient();
   const started = Date.now();
   const tokenCounts: (number | null)[] = [];

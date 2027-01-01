@@ -22,6 +22,7 @@ This register maps the Talent Hunt brief to the implemented Alumnx Compass workf
 | Human versus AI provenance         | Separate aggregates and badges; human-only satisfaction formula                                            | Feedback provenance regression; live analytics checks                                     |
 | Conversation analytics             | Query count, feedback, usage detail and estimated costs per conversation                                   | Live conversation table and usage dialog                                                  |
 | Key and resume protection          | Server-only private credentials, HTTP-only guest cookies, owner policies, private storage and deletion     | Release secret scan; two-guest ownership and file-access checks                           |
+| Organizer Gemini credit service   | Official gateway, server-only credit key, sample-data confirmation and honest missing embedding usage      | Connection, API guard and accounting tests; desktop/mobile disclosure checks; live credit verification |
 
 ## Submission deliverables
 
@@ -38,5 +39,7 @@ The official brief, submission form and linked knowledge document were rechecked
 Guest history persists in the same browser. Cross-device account sign-in and a real WhatsApp API are not included. Text-based PDF and DOCX are supported; older `.doc` files and image-only scans require conversion.
 
 Provider failures remain visible through labelled fallbacks and unavailable-usage records. Missing costs are not assumed to be zero. Job scores describe known fit criteria, and portal-listed past deadlines are flagged for confirmation.
+
+The organizer's credit service logs AI prompts and responses. Only sample or anonymized, non-confidential data should be used. Existing conversations require confirmation before new AI processing, and every resume upload requires a fresh confirmation. Embedding token counts and their costs remain unavailable when the gateway omits usage metadata; known generation costs remain visible as subtotals.
 
 Resume references expire after 24 hours and expired files are removed on access. An unattended retention sweep is not configured. The restored baseline migration passed PostgreSQL syntax checks; it has not been executed against a separate fresh Supabase project. The existing configured cloud database passed the live ownership, storage and retrieval checks.

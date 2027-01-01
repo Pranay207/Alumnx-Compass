@@ -6,6 +6,8 @@ Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. 
 
 The public app creates a private guest workspace. Evaluators can use it without a test account. Returning in the same browser restores the conversation history.
 
+The competition deployment uses the Alumnx Gemini credit service. Organizers can view AI prompts, extracted resume text and responses. Use sample or anonymized, non-confidential data. Compass requires confirmation before processing an existing conversation and before each new resume upload.
+
 ## Features
 
 - Offers direct starting points for program exploration, resume review and job search. Keyword search accepts a role or skill and an optional location, including Remote.
@@ -58,7 +60,9 @@ Without service credentials, development mode provides a labelled source preview
 
 | Variable                               | Purpose                                              |
 | -------------------------------------- | ---------------------------------------------------- |
-| `GEMINI_API_KEY`                       | Server-side Google Gemini key                        |
+| `GEMINI_FDE_TALENT_HUNT_KEY`            | Server-only organizer-issued credit key               |
+| `GEMINI_BASE_URL`                      | `https://fde-talent-hunt-geminikeys.onrender.com`; defaults to this URL with the credit key |
+| `GEMINI_API_KEY`                       | Alternative direct Google key; leave both credit settings blank to use it |
 | `GEMINI_MODEL`                         | `gemini-3.1-flash-lite`                              |
 | `GEMINI_EMBEDDING_MODEL`               | `gemini-embedding-001`                               |
 | `NEXT_PUBLIC_SUPABASE_URL`             | Supabase project URL                                 |
@@ -67,6 +71,10 @@ Without service credentials, development mode provides a labelled source preview
 | `COMPASS_LOCAL_MODE`                   | `true` for local previews; `false` when deploying    |
 
 All real values belong in `.env.local` or the hosting provider's environment settings. The Gemini key and personal MCP URL stay on the server. No service-role key is needed by the web app.
+
+The credit key takes precedence over a direct Google key. Requests use the official gateway only and never switch credentials after a failed call. The deployment retains `gemini-3.1-flash-lite`, which the organizer requested for its low cost, and `gemini-embedding-001` to preserve compatibility with the installed index.
+
+The [organizer's credit instructions](https://github.com/alumnx-ai-labs/fde-talent-hunt-key-instructions) specify 30 requests per minute, a 200 KB request limit and at most 4,096 output tokens including thinking. Compass caps generation below that limit and rejects oversized prompts before sending them. PDF and DOCX files are parsed into text before the model call. The credit gateway does not support `countTokens`; unreported embedding tokens and costs remain unavailable. The budget resets monthly; balance and request totals are available from the gateway's authenticated `/v1/usage` endpoint.
 
 In Supabase, enable the Data API and anonymous sign-ins. Run `supabase/migrations/202612300001_compass.sql` in the SQL Editor. It creates the owner-restricted tables and private `resumes` bucket. Keep automatic API grants for new tables disabled.
 
@@ -84,7 +92,7 @@ node --env-file=.env.local --conditions=react-server --import tsx scripts/build-
 
 Run the complete generated `supabase/knowledge-index.sql` in the SQL Editor. It includes the second migration and the vectors in one transaction. The generated file and local embedding cache are ignored by Git; unchanged vectors are reused on the next build.
 
-Chunk boundaries follow a 3,800-character step and a 250-character lookback within each document section. Each chunk records exact offsets, source and content hashes, and an index version. Document embeddings use `RETRIEVAL_DOCUMENT`, 1,536 dimensions and unit normalization. The provider's token counter checks the 2,048-token input limit before embedding.
+Chunk boundaries follow a 3,800-character step and a 250-character lookback within each document section. Each chunk records exact offsets, source and content hashes, and an index version. Document embeddings use `RETRIEVAL_DOCUMENT`, 1,536 dimensions and unit normalization. Direct Google connections use the provider's token counter to check the 2,048-token input limit. The credit service lacks that endpoint; token counts remain unknown when embeddings include no usage metadata, and truncated responses are rejected. The existing 25-record index is reused.
 
 Queries use `RETRIEVAL_QUERY`. Supabase combines full-text and cosine rankings with reciprocal rank fusion, `1/(60 + rank)`, and returns at most five passages. Only passages matching the canonical source text, title and URL can become citations. Broad comparisons use the complete document. An absent or stale index, provider failure or insufficient evidence falls back to canonical source retrieval.
 
@@ -144,13 +152,15 @@ The weighted score uses available criteria and then applies conservative caps. E
 
 ## Cost accounting
 
-`src/lib/pricing.ts` contains the dated model-rate catalog. Each saved model call includes its rate snapshot, elapsed time, status, input, generated output, cached input and thinking tokens. Thinking tokens count once as billable output. Embedding input is labelled when obtained from the provider's model-specific token counter; vector dimensions are not generated output tokens.
+`src/lib/pricing.ts` contains the dated model-rate catalog. Each saved model call includes its rate snapshot, elapsed time, status, input, generated output, cached input and thinking tokens. Thinking tokens count once as billable output. Embedding input is labelled when obtained from provider metadata or the model-specific token counter. The credit service may omit embedding usage; those input counts and costs stay unavailable, and totals show the known subtotal. Vector dimensions are not generated output tokens.
 
 Estimates use standard paid rates before free-tier allowances or credits, and exclude hosting and any unreported portal-internal processing. They are not an invoice. Unsupported model prices or missing usage display as unavailable. Set all rate overrides and their effective date together if using a different supported configuration.
 
 ## Privacy and persistence
 
 Guest auth cookies are HTTP-only. Supabase row-level policies isolate conversations, request records and attachments by owner. Resumes use a private bucket and signed uploads. The user can delete an upload; deleting the active resume also clears its profile. Deleting an older resume preserves a newer profile.
+
+Workspace isolation does not hide AI requests from the organizer's credit service. The server requires sample-data confirmation before new processing, including when an older conversation is reopened. Cancelling leaves the draft intact and sends no AI request. Every new resume needs fresh confirmation before upload. Deleting a Compass conversation does not delete logs held by the credit service.
 
 Conversation edits use the latest stored record and an optimistic timestamp check. A reply finishing in one tab preserves feedback and profile changes saved from another tab. Storage conflicts can retry without repeating model calls. The browser ignores older conversation responses that arrive after a newer saved version.
 
