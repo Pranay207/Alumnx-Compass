@@ -6,6 +6,8 @@ import { calculateCost } from "../domain";
 import { priceRate } from "./config";
 import { AppError } from "./store";
 
+class TemporaryModelError extends AppError {}
+
 export async function generate<T>(
   stage: string,
   system: string,
@@ -13,7 +15,6 @@ export async function generate<T>(
   usage: Usage[],
   deadline?: number,
 ): Promise<T> {
-  const model = process.env.GEMINI_MODEL!;
   const budget =
     stage === "Conversation memory"
       ? 18000
@@ -22,16 +23,35 @@ export async function generate<T>(
         : stage === "Resume extraction"
           ? 30000
           : 35000;
-  const timeout = Math.min(
-    budget,
-    deadline === undefined ? budget : deadline - Date.now(),
-  );
-  if (timeout < 500)
-    throw new AppError(
-      "This reply reached its time limit. Your conversation is saved; please retry.",
-      504,
-      "model_unavailable",
-    );
+  const endsAt = Math.min(Date.now() + budget, deadline ?? Infinity);
+  function attempt() {
+    const timeout = endsAt - Date.now();
+    if (timeout < 500)
+      throw new AppError(
+        "This reply reached its time limit. Your conversation is saved; please retry.",
+        504,
+        "model_unavailable",
+      );
+    return generateAttempt<T>(stage, system, input, usage, timeout);
+  }
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!(error instanceof TemporaryModelError) || endsAt - Date.now() < 1000)
+      throw error;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return attempt();
+  }
+}
+
+async function generateAttempt<T>(
+  stage: string,
+  system: string,
+  input: string,
+  usage: Usage[],
+  timeout: number,
+): Promise<T> {
+  const model = process.env.GEMINI_MODEL!;
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
   const started = Date.now();
   let finishReason: string | undefined;
@@ -95,6 +115,12 @@ export async function generate<T>(
       inputTokens: row.input,
       outputTokens: row.output,
     });
+    if (typeof status === "number" && [500, 502, 503, 504].includes(status))
+      throw new TemporaryModelError(
+        "Gemini is temporarily unavailable. Your conversation is saved; please retry.",
+        502,
+        "model_unavailable",
+      );
     if (
       status === 504 ||
       (error instanceof Error &&

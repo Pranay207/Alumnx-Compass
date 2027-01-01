@@ -231,11 +231,10 @@ try {
       );
       check(
         analysed.messages.some((message) =>
-          message.usage?.some(
+          !message.preview && message.usage?.some(
             (row) =>
               row.stage === "Resume extraction" &&
-              ((row.status === "success" && row.input > 0) ||
-                (row.status === "error" && message.preview)),
+              row.status === "success" && row.input > 0,
           ),
         ),
         extension + "_analysis_usage_saved",

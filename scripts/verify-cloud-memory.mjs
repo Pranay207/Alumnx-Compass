@@ -79,9 +79,9 @@ try {
   const persisted = saved.conversations.find(
     (item) => item.id === conversation.id,
   );
-  const memoryCall = answer?.usage?.find(
+  const memoryCall = answer?.usage?.filter(
     (row) => row.stage === "Conversation memory",
-  );
+  ).at(-1);
   returned = {
     testedAt: new Date().toISOString(),
     passed:
