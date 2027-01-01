@@ -9,7 +9,8 @@ const api = await request.newContext({
   timeout: 120000,
 });
 let phase = "cloud_session",
-  returned;
+  returned,
+  fixtureId;
 try {
   const workspace = await (await api.get("/api/workspace")).json();
   if (workspace.status?.storage !== "supabase")
@@ -17,6 +18,7 @@ try {
   const conversation = await (
     await api.post("/api/conversations", { data: {} })
   ).json();
+  fixtureId = conversation.id;
   const state = await api.storageState();
   const jar = new Map(
     state.cookies.map((cookie) => [cookie.name, cookie.value]),
@@ -92,6 +94,7 @@ try {
       /forward deployed|FDE/i.test(answer?.text ?? "") &&
       /evening/i.test(answer?.text ?? "") &&
       Boolean(persisted?.summary) &&
+      memoryCall?.status === "success" &&
       persisted?.memoryThrough > 0 &&
       persisted?.messages.length === 23,
     memorySource: persisted?.memorySource,
@@ -114,6 +117,11 @@ try {
   console.log(JSON.stringify(returned));
   process.exitCode = 1;
 } finally {
+  if (fixtureId) {
+    const removed = await api.delete("/api/conversations/" + fixtureId).catch(() => null);
+    returned.fixtureRemoved = Boolean(removed?.ok());
+    if (!returned.fixtureRemoved) { returned.passed = false; process.exitCode = 1; }
+  }
   await api.dispose();
   if (process.env.COMPASS_MEMORY_REPORT)
     await writeFile(
