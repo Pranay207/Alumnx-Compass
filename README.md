@@ -1,8 +1,32 @@
-# Alumnx Compass
+<p align="center">
+  <img src="public/icon.svg" alt="Alumnx Compass icon" width="72" />
+</p>
+
+<h1 align="center">Alumnx Compass</h1>
+
+<p align="center">A grounded program and career guide for the next step into AI.</p>
 
 Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. It answers questions from the official knowledge base, reviews resumes, and recommends jobs through the Alumnx Jobs MCP server. A responsive chat workspace brings together saved conversations, career profiles, feedback, and model usage.
 
-**[Live application](https://alumnx-compass-alpha.vercel.app)** · **[Requirement coverage](docs/REQUIREMENTS.md)**
+**[Live application](https://alumnx-compass-alpha.vercel.app)** · **[Engineering deep dive](ENGINEERING_DEEP_DIVE.md)** · **[Requirement coverage](docs/REQUIREMENTS.md)**
+
+## Demo
+
+The walkthrough uses only the repository's synthetic resume fixture. It demonstrates the complete product path: transparent credit consent, source-grounded answers, source inspection, editable resume extraction and explained job matching.
+
+**[Watch/download the demo video](docs/demo/alumnx-compass-demo.webm)**
+
+<p align="center">
+  <img src="docs/images/career-profile-desktop.png" alt="Alumnx Compass career profile on desktop" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/career-profile-mobile.png" alt="Alumnx Compass career profile on mobile" width="32%" />
+  <img src="docs/images/job-matches-mobile.png" alt="Alumnx Compass explained job matches on mobile" width="32%" />
+  <img src="docs/images/credit-consent-mobile.png" alt="Alumnx Compass credit-service disclosure on mobile" width="32%" />
+</p>
+
+For the design, data-flow and verification rationale, read **[Inside Alumnx Compass: From Trusted Sources to the Next Career Move](ENGINEERING_DEEP_DIVE.md)**.
 
 The public app creates a private guest workspace. Evaluators can use it without a test account. Returning in the same browser restores the conversation history.
 
