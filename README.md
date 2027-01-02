@@ -10,6 +10,19 @@ Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. 
 
 **[Live application](https://alumnx-compass-alpha.vercel.app)** · **[Engineering deep dive](ENGINEERING_DEEP_DIVE.md)** · **[Requirement coverage](docs/REQUIREMENTS.md)**
 
+<p align="center">
+  <strong>Tech stack</strong><br />
+  <a href="https://nextjs.org/"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?logo=nextdotjs&logoColor=white" /></a>
+  <a href="https://react.dev/"><img alt="React 19" src="https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white" /></a>
+  <a href="https://www.typescriptlang.org/"><img alt="TypeScript 5.9" src="https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white" /></a>
+  <a href="https://tailwindcss.com/"><img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?logo=tailwindcss&logoColor=white" /></a>
+  <a href="https://ai.google.dev/gemini-api/docs/models/gemini"><img alt="Gemini 3.1 Flash-Lite" src="https://img.shields.io/badge/Gemini-3.1_Flash--Lite-4285f4?logo=googlegemini&logoColor=white" /></a>
+  <a href="https://supabase.com/"><img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres_+_pgvector-3ecf8e?logo=supabase&logoColor=white" /></a>
+  <a href="https://modelcontextprotocol.io/"><img alt="Model Context Protocol" src="https://img.shields.io/badge/MCP-Alumnx_Jobs-13745c" /></a>
+  <a href="https://playwright.dev/"><img alt="Playwright" src="https://img.shields.io/badge/Tests-Playwright_+_Vitest-2ead33?logo=playwright&logoColor=white" /></a>
+  <a href="https://vercel.com/"><img alt="Vercel" src="https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white" /></a>
+</p>
+
 ## Demo
 
 The walkthrough uses only the repository's synthetic resume fixture. It demonstrates the complete product path: transparent credit consent, source-grounded answers, source inspection, editable resume extraction and explained job matching.
