@@ -4,15 +4,15 @@
 
 Alumnx Compass is a grounded career workspace for exploring Alumnx programs, reviewing a resume and finding relevant jobs. The interesting engineering problem is not producing another generic chatbot. It is keeping the answer tied to the supplied knowledge base, making resume-derived evidence editable, and showing a user why a job appears in the results.
 
-[Back to README](README.md) · [Live application](https://alumnx-compass-alpha.vercel.app) · [Watch the 2:39 explainer](docs/demo/alumnx-compass-explainer-demo.webm)
+[Back to README](README.md) · [Live application](https://alumnx-compass-alpha.vercel.app) · [Watch the 2:39 narrated explainer](docs/demo/alumnx-compass-explainer-demo-narrated.webm)
 
 ## Product walkthrough
 
 The demo uses only the repository's synthetic resume fixture. It explains the problem, then shows the complete evaluator journey: credit-service disclosure, a source-grounded program question, source inspection, structured resume extraction, profile review, explained job matching and the architecture behind the workflow.
 
-<video controls muted preload="metadata" width="100%" poster="docs/images/career-profile-desktop.png">
-  <source src="docs/demo/alumnx-compass-demo.webm" type="video/webm" />
-  [Watch the Alumnx Compass demo video](docs/demo/alumnx-compass-demo.webm)
+<video controls preload="metadata" width="100%" poster="docs/images/career-profile-desktop.png">
+  <source src="docs/demo/alumnx-compass-explainer-demo-narrated.webm" type="video/webm" />
+  [Watch the Alumnx Compass narrated demo](docs/demo/alumnx-compass-explainer-demo-narrated.webm)
 </video>
 
 ## The problem

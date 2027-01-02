@@ -26,9 +26,9 @@ Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. 
 
 ## Demo
 
-The 2:39 explainer uses only the repository's synthetic resume fixture. It covers the problem, product workflow, grounded answers, editable resume extraction, explained job matching, architecture and the credit-service privacy boundary.
+The 2:39 narrated explainer uses only the repository's synthetic resume fixture. It covers the problem, product workflow, grounded answers, editable resume extraction, explained job matching, architecture and the credit-service privacy boundary.
 
-**[Watch/download the professional demo video](docs/demo/alumnx-compass-explainer-demo.webm)**
+**[Watch/download the professional narrated demo](docs/demo/alumnx-compass-explainer-demo-narrated.webm)**
 
 <p align="center">
   <img src="docs/images/career-profile-desktop.png" alt="Alumnx Compass career profile on desktop" width="100%" />
