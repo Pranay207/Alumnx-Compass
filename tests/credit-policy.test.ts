@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ enabled: true, update: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("../src/lib/server/config", () => ({ creditGatewayEnabled: () => mocks.enabled }));
 vi.mock("../src/lib/server/store", () => ({
-  AppError: class extends Error { constructor(message: string, public status = 400) { super(message); } },
+  AppError: class extends Error { constructor(message: string, public status = 400, public code?: string) { super(message); } },
   updateConversation: mocks.update,
 }));
 import { confirmCreditProcessing } from "../src/lib/server/credit-policy";
@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.update.mockReset().mockImplementation(async (_owner, _id, change) => { const copy = structuredClone(value); change(copy); return copy; });
 });
 it("blocks an unconfirmed conversation before sharing it with the credit service", async () => {
-  await expect(confirmCreditProcessing(owner, value)).rejects.toMatchObject({ status: 400 });
+  await expect(confirmCreditProcessing(owner, value)).rejects.toMatchObject({ status: 400, code: "credit_confirmation_required" });
   expect(mocks.update).not.toHaveBeenCalled();
 });
 it("records confirmation on the correct owner's conversation", async () => {

@@ -126,6 +126,9 @@ type State = {
   setSetup: (value: boolean) => void;
 };
 const Context = createContext<State | null>(null);
+class ApiRequestError extends Error {
+  constructor(message: string, public code?: string) { super(message); }
+}
 function useWorkspace() {
   const value = useContext(Context);
   if (!value) throw new Error("Missing workspace");
@@ -152,7 +155,7 @@ async function request<T>(
   });
   const data = await response.json();
   if (!response.ok)
-    throw new Error(data.error ?? "This request could not be completed.");
+    throw new ApiRequestError(data.error ?? "This request could not be completed.", data.code);
   return data;
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -244,8 +247,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     select(value.id);
     return value;
   }
-  async function approveCreditProcessing(newUpload = false, target: Conversation | null | undefined = active) {
-    if (!data?.status.creditGateway || (!newUpload && target?.creditDataConfirmed)) return true;
+  async function approveCreditProcessing(newUpload = false, target: Conversation | null | undefined = active, requiredByServer = false) {
+    if (!requiredByServer && (!data?.status.creditGateway || (!newUpload && target?.creditDataConfirmed))) return true;
     if (creditApproval.current) return creditApproval.current;
     if (profileOverlay) setProfileOpen(false);
     setProgress("Waiting for your data-sharing choice…");
@@ -254,6 +257,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
     creditApproval.current = approval;
     return approval;
+  }
+  async function requestWithCreditApproval<T>(
+    url: string,
+    body: Record<string, unknown> | FormData,
+    target: Conversation | null | undefined,
+    newUpload = false,
+  ): Promise<T> {
+    try {
+      return await request<T>(url, body);
+    } catch (error) {
+      if (!(error instanceof ApiRequestError) || error.code !== "credit_confirmation_required") throw error;
+      // A tab can retain its old service configuration after a deployment.
+      // The server rejected this request before invoking AI; obtain explicit
+      // confirmation, then retry that same request once.
+      setData(previous => previous ? { ...previous, status: { ...previous.status, creditGateway: true } } : previous);
+      if (!await approveCreditProcessing(newUpload, target, true))
+        throw new ApiRequestError("AI processing was cancelled. Your data was not sent to the credit service.", "credit_confirmation_cancelled");
+      if (body instanceof FormData) body.set("confirmCreditData", "true");
+      else body = { ...body, confirmCreditData: true };
+      setProgress("Continuing your request…");
+      return request<T>(url, body);
+    }
   }
   async function perform(pending: PendingRequest, recoverOnly = false) {
     if (busyRef.current) return;
@@ -264,8 +289,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setProgress(recoverOnly ? "Checking your saved response…" : pending.jobSearch || isJobRequest(pending.text)
       ? "Searching the Alumnx job portal…" : "Preparing your answer…");
     try {
+      const target = data?.conversations.find(conversation => conversation.id === pending.conversationId) ?? null;
       if (!recoverOnly && data?.status.creditGateway && !pending.confirmCreditData) {
-        const target = data?.conversations.find(conversation => conversation.id === pending.conversationId) ?? null;
         if (!await approveCreditProcessing(false, target)) { setFailedRequest(pending); return; }
         pending.confirmCreditData = true;
       }
@@ -273,22 +298,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       type Result = { conversation: Conversation; run: Run };
       let result = recoverOnly
         ? await request<Result>("/api/runs/" + pending.id, undefined, "GET")
-        : await request<Result>("/api/chat", {
+        : await requestWithCreditApproval<Result>("/api/chat", {
           conversationId: pending.conversationId, requestId: pending.id,
           message: pending.text, jobSearch: pending.jobSearch, retryOf: pending.retryOf,
           confirmCreditData: pending.confirmCreditData,
-        });
+        }, target);
       for (let attempt = 0; result.run.status === "running" && attempt < 45; attempt++) {
         setProgress("Waiting for the saved response…");
         await wait(2000);
         result = await request<Result>("/api/runs/" + pending.id, undefined, "GET");
       }
       if (result.run.result && !result.conversation.messages.some((message) => message.id === result.run.result!.id)) {
-        result = await request<Result>("/api/chat", {
+        result = await requestWithCreditApproval<Result>("/api/chat", {
           conversationId: pending.conversationId, requestId: pending.id,
           message: pending.text, jobSearch: pending.jobSearch, retryOf: pending.retryOf,
           confirmCreditData: pending.confirmCreditData,
-        });
+        }, target);
       }
       update(result.conversation);
       if (result.run.status === "running")
@@ -402,18 +427,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             "The resume could not be uploaded. Please try again.",
           );
         setProgress("Reading your resume and extracting your profile…");
-        result = await request<Conversation>("/api/resume", {
+        result = await requestWithCreditApproval<Conversation>("/api/resume", {
           conversationId: value.id,
           attachmentId: signed.id,
           confirmCreditData: data?.status.creditGateway === true,
-        });
+        }, value, true);
       } else {
         setProgress("Uploading and reviewing your resume…");
         const form = new FormData();
         form.set("file", file);
         form.set("conversationId", value.id);
         if (data?.status.creditGateway) form.set("confirmCreditData", "true");
-        result = await request<Conversation>("/api/resume", form);
+        result = await requestWithCreditApproval<Conversation>("/api/resume", form, value, true);
       }
       pendingAttachment = null;
       update(result);

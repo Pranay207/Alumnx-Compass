@@ -11,7 +11,7 @@ vi.mock("../src/lib/server/store", () => ({
   session: mocks.session, conversation: mocks.conversation, getRun: mocks.getRun, claimRun: mocks.claimRun,
   updateConversation: mocks.update, saveRun: vi.fn(), sameOrigin: vi.fn(),
   AppError: class extends Error { constructor(message: string, public status = 400, public code?: string) { super(message); } },
-  apiError: (error: { message?: string; status?: number }) => Response.json({ error: error.message }, { status: error.status ?? 500 }),
+  apiError: (error: { message?: string; status?: number; code?: string }) => Response.json({ error: error.message, code: error.code }, { status: error.status ?? 500 }),
 }));
 import { POST as chat } from "../src/app/api/chat/route";
 import { POST as resume } from "../src/app/api/resume/route";
@@ -27,6 +27,7 @@ beforeEach(() => {
 it("rejects an unconfirmed chat at the HTTP boundary before any AI call", async () => {
   const response = await chat(new Request("http://localhost/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conversationId: value.id, requestId: randomUUID(), message: "A synthetic question" }) }));
   expect(response.status).toBe(400);
+  expect((await response.json()).code).toBe("credit_confirmation_required");
   expect(mocks.reply).not.toHaveBeenCalled();
   expect(mocks.claimRun).not.toHaveBeenCalled();
 });
@@ -34,6 +35,7 @@ it("rejects an unconfirmed new resume even when the chat was previously confirme
   value.creditDataConfirmed = true;
   const response = await resume(new Request("http://localhost/api/resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conversationId: value.id, attachmentId: randomUUID() }) }));
   expect(response.status).toBe(400);
+  expect((await response.json()).code).toBe("credit_confirmation_required");
   expect(mocks.analyze).not.toHaveBeenCalled();
 });
 it("recovers an already saved response without another provider call or disclosure", async () => {

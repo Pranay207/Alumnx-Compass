@@ -334,7 +334,7 @@ export async function saveRun(owner: Session, value: Run) {
 }
 export function apiError(error: unknown) {
   if (error instanceof AppError)
-    return Response.json({ error: error.message }, { status: error.status });
+    return Response.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, { status: error.status });
   if (error instanceof SyntaxError)
     return Response.json(
       { error: "The request could not be read." },
