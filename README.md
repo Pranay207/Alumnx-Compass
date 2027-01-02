@@ -6,9 +6,10 @@
 
 <p align="center">A grounded program and career guide for the next step into AI.</p>
 
-Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. It answers questions from the official knowledge base, reviews resumes, and recommends jobs through the Alumnx Jobs MCP server. A responsive chat workspace brings together saved conversations, career profiles, feedback, and model usage.
-
-**[Live application](https://alumnx-compass-alpha.vercel.app)** · **[Requirement coverage](docs/REQUIREMENTS.md)**
+<p align="center">
+  <strong>Grounded answers. Clearer next steps.</strong><br />
+  <em>Explore programs, understand your profile and find opportunities that fit.</em>
+</p>
 
 <p align="center">
   <strong>Tech stack</strong><br />
@@ -22,6 +23,10 @@ Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. 
   <a href="https://playwright.dev/"><img alt="Playwright" src="https://img.shields.io/badge/Tests-Playwright_+_Vitest-2ead33?logo=playwright&logoColor=white" /></a>
   <a href="https://vercel.com/"><img alt="Vercel" src="https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel&logoColor=white" /></a>
 </p>
+
+Alumnx Compass is a conversational program and career guide for Alumnx AI Labs. It answers questions from the official knowledge base, reviews resumes, and recommends jobs through the Alumnx Jobs MCP server. A responsive chat workspace brings together saved conversations, career profiles, feedback, and model usage.
+
+**[Live application](https://alumnx-compass-alpha.vercel.app)** · **[Requirement coverage](docs/REQUIREMENTS.md)**
 
 ## [Engineering Deep Dive →](ENGINEERING_DEEP_DIVE.md)
 
