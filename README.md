@@ -4,12 +4,7 @@
 
 <h1 align="center">Alumnx Compass</h1>
 
-<p align="center">A grounded program and career guide for the next step into AI.</p>
-
-<p align="center">
-  <strong>Grounded answers. Clearer next steps.</strong><br />
-  <em>Explore programs, understand your profile and find opportunities that fit.</em>
-</p>
+<p align="center">Grounded AI guidance for your next program, profile and career move.</p>
 
 <p align="center">
   <a href="https://nextjs.org/"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?logo=nextdotjs&logoColor=white" /></a>
