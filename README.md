@@ -16,6 +16,8 @@ The walkthrough uses only the repository's synthetic resume fixture. It demonstr
 
 **[Watch/download the demo video](docs/demo/alumnx-compass-demo.webm)**
 
+**[Download the YouTube thumbnail](docs/demo/alumnx-compass-youtube-thumbnail.png)**
+
 <p align="center">
   <img src="docs/images/career-profile-desktop.png" alt="Alumnx Compass career profile on desktop" width="100%" />
 </p>

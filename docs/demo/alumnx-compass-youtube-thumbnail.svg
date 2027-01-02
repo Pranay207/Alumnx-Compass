@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b2d25"/>
+      <stop offset="0.58" stop-color="#0f6654"/>
+      <stop offset="1" stop-color="#7fa67a"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eff6e8" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#eff6e8" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#06231d" flood-opacity=".28"/>
+    </filter>
+    <clipPath id="screenClip"><rect x="806" y="86" width="396" height="548" rx="18"/></clipPath>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <circle cx="1120" cy="35" r="260" fill="url(#glow)" opacity=".22"/>
+  <circle cx="120" cy="720" r="300" fill="#09251f" opacity=".26"/>
+  <path d="M0 598 C280 470 420 730 760 590 S1130 450 1280 520 V720 H0Z" fill="#09251f" opacity=".28"/>
+
+  <g opacity=".12" stroke="#eff6e8" stroke-width="1">
+    <path d="M0 120H740M0 180H740M0 240H740M0 300H740M0 360H740M0 420H740M0 480H740M0 540H740"/>
+    <path d="M80 0V600M160 0V600M240 0V600M320 0V600M400 0V600M480 0V600M560 0V600M640 0V600"/>
+  </g>
+
+  <g transform="translate(74 62)">
+    <rect width="76" height="76" rx="22" fill="#12745e" stroke="#e9f2e4" stroke-width="2"/>
+    <circle cx="38" cy="38" r="25" fill="none" stroke="#fff" stroke-width="3"/>
+    <path d="m51 24-8 18-18 8 8-18Z" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+  <text x="174" y="91" fill="#eaf4e9" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" letter-spacing="3">ALUMNX AI LABS</text>
+  <text x="174" y="119" fill="#b8d8bc" font-family="Arial,Helvetica,sans-serif" font-size="16" letter-spacing="2">FDE TALENT HUNT · PRODUCT DEMO</text>
+
+  <rect x="76" y="205" width="432" height="38" rx="19" fill="#d9edcf"/>
+  <text x="98" y="231" fill="#176a53" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="1.1">AI-POWERED CAREER WORKSPACE</text>
+  <text x="74" y="337" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="70" font-weight="700">YOUR NEXT</text>
+  <text x="74" y="414" fill="#d9edcf" font-family="Arial,Helvetica,sans-serif" font-size="70" font-weight="700">CAREER MOVE.</text>
+  <text x="78" y="466" fill="#d7e9da" font-family="Arial,Helvetica,sans-serif" font-size="24">Grounded answers · Resume insights · Job matches</text>
+  <rect x="76" y="535" width="252" height="54" rx="27" fill="#f6f8f0"/>
+  <text x="106" y="570" fill="#126d58" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700">WATCH THE DEMO  ▶</text>
+
+  <g filter="url(#shadow)">
+    <rect x="784" y="64" width="440" height="596" rx="26" fill="#eef4ec" opacity=".5"/>
+    <rect x="806" y="86" width="396" height="548" rx="18" fill="#fbfcf8"/>
+    <g clip-path="url(#screenClip)">
+      <rect x="806" y="86" width="396" height="56" fill="#ffffff"/>
+      <circle cx="834" cy="114" r="17" fill="#12745e"/>
+      <circle cx="834" cy="114" r="10" fill="none" stroke="#fff" stroke-width="2"/>
+      <path d="m839 106-4 9-9 4 4-9Z" fill="none" stroke="#fff" stroke-width="2"/>
+      <text x="864" y="113" fill="#143d32" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="700">compass</text>
+      <text x="864" y="130" fill="#779080" font-family="Arial,Helvetica,sans-serif" font-size="9" letter-spacing="1.4">BY ALUMNX AI LABS</text>
+      <rect x="1118" y="101" width="64" height="25" rx="13" fill="#eef5e9"/>
+      <circle cx="1130" cy="113" r="4" fill="#35a17d"/>
+      <text x="1139" y="117" fill="#53755e" font-family="Arial,Helvetica,sans-serif" font-size="10">AI enabled</text>
+
+      <rect x="806" y="142" width="396" height="492" fill="#f7faf5"/>
+      <text x="840" y="182" fill="#78917e" font-family="Arial,Helvetica,sans-serif" font-size="10" letter-spacing="2">A LITTLE CLARITY. A LOT OF POSSIBILITY.</text>
+      <text x="840" y="232" fill="#294c3d" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="600">A clearer path</text>
+      <text x="840" y="272" fill="#6a8b68" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="600">into AI.</text>
+      <text x="840" y="306" fill="#6a7f73" font-family="Arial,Helvetica,sans-serif" font-size="13">Explore programs, review your resume,</text>
+      <text x="840" y="326" fill="#6a7f73" font-family="Arial,Helvetica,sans-serif" font-size="13">and find jobs that fit.</text>
+
+      <g>
+        <rect x="838" y="362" width="332" height="58" rx="12" fill="#fff" stroke="#dce7d9"/>
+        <circle cx="866" cy="391" r="16" fill="#edf5e9"/><path d="M858 391h16M866 383v16" stroke="#6d986d" stroke-width="2"/>
+        <text x="894" y="388" fill="#315343" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700">Find the right program</text>
+        <text x="1142" y="392" fill="#8aae8f" font-family="Arial,Helvetica,sans-serif" font-size="20">↗</text>
+      </g>
+      <g>
+        <rect x="838" y="432" width="332" height="58" rx="12" fill="#fff" stroke="#dce7d9"/>
+        <circle cx="866" cy="461" r="16" fill="#edf5e9"/><path d="M857 454h18v15h-18zM866 454v15" fill="none" stroke="#6d986d" stroke-width="2"/>
+        <text x="894" y="458" fill="#315343" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700">Review your resume</text>
+        <text x="1142" y="462" fill="#8aae8f" font-family="Arial,Helvetica,sans-serif" font-size="20">↗</text>
+      </g>
+      <g>
+        <rect x="838" y="502" width="332" height="58" rx="12" fill="#eaf4e8" stroke="#d2e2cf" stroke-dasharray="4 4"/>
+        <text x="862" y="537" fill="#50765d" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">Answers grounded in official sources</text>
+      </g>
+    </g>
+  </g>
+</svg>
